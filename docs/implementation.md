@@ -4,17 +4,17 @@ Empezá por [el flujo de producto](../LAND.md), [el mapa del código](../ARCHITE
 
 ## Estado
 
-**Todas las entregas están implementadas y publicadas en [land.ciber.ar](https://land.ciber.ar).** Queda abierto A4: falta probar el ingreso OAuth de Antigravity.
+**Todas las entregas están implementadas y publicadas en [land.ciber.ar](https://land.ciber.ar).** Todos los casos de aceptación pasan.
 
-| Entrega                        | Estado                                                                                                                                                                                         |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0 · Probar OAuth               | A1–A3, S2 y P2 pasan. Claude Code y Codex CLI se conectaron a producción con sus clientes reales. Antigravity usó la cola con un token puesto a mano. [Falta su ingreso OAuth](specs/auth.md). |
-| 1 · Identidad y equipo         | T1–T4 y S1 pasan contra los endpoints del Worker.                                                                                                                                              |
-| 2 · Primer envío a la cola     | D1, D2, Q2, M3, M4 y S3 pasan con D1 local.                                                                                                                                                    |
-| 3 · Reserva y corrección       | Q1 y Q3 pasan con D1 local.                                                                                                                                                                    |
-| 4 · Publicación y recuperación | D3, D4, Q4–Q6, M1 y M2 pasan. La [prueba del integrador](../apps/worker/test/integrator.test.ts) usa un remoto Git temporal.                                                                   |
-| Web · Pantallas de cuenta      | W1–W4 pasan contra el Worker local en Chromium, a 360 y 1280 píxeles. Las páginas publicadas cargan sin errores. Falta probar otros navegadores y lectores de pantalla.                        |
-| 5 · Instalación de ensayo      | S4 y P1–P3 pasan. [P4 está completo salvo Antigravity](specs/deployment.md). El correo, el acceso, la cola y la revocación se probaron en producción.                                          |
+| Entrega                        | Estado                                                                                                                                                                  |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0 · Probar OAuth               | A1–A4, S2 y P2 pasan. [Claude Code, Codex CLI y Antigravity](specs/auth.md) se conectaron a producción con sus clientes reales.                                         |
+| 1 · Identidad y equipo         | T1–T4 y S1 pasan contra los endpoints del Worker.                                                                                                                       |
+| 2 · Primer envío a la cola     | D1, D2, Q2, M3, M4 y S3 pasan con D1 local.                                                                                                                             |
+| 3 · Reserva y corrección       | Q1 y Q3 pasan con D1 local.                                                                                                                                             |
+| 4 · Publicación y recuperación | D3, D4, Q4–Q6, M1 y M2 pasan. La [prueba del integrador](../apps/worker/test/integrator.test.ts) usa un remoto Git temporal.                                            |
+| Web · Pantallas de cuenta      | W1–W4 pasan contra el Worker local en Chromium, a 360 y 1280 píxeles. Las páginas publicadas cargan sin errores. Falta probar otros navegadores y lectores de pantalla. |
+| 5 · Instalación de ensayo      | S4 y [P1–P4](specs/deployment.md) pasan. El correo, el acceso, la cola y la revocación se probaron en producción.                                                       |
 
 ## Qué está decidido
 
@@ -67,7 +67,7 @@ Medir duración de preparación, coste de consultas, contención y vencimientos 
 | Web · Pantallas de cuenta      | 0 para armar las pantallas, 1 para conectarlas | Integrar sesión, equipo, invitación, consentimiento y conexiones. W1–W4, T1–T4 y S3.                                                                                                                                                                                                                                               |
 | 5 · Instalación de ensayo      | 4 y Web                                        | Ejercitar los tres clientes con la cola completa, verificar límites y revocación, ensayar actualización y recuperación. A4, S1–S4 y P1–P4. Registrar versiones y resultados.                                                                                                                                                       |
 
-Land usa el registro dinámico de Better Auth. Los [resultados por cliente](specs/auth.md) indican qué falta verificar. Si alguno exige otro flujo, conservar el requisito de los tres y documentar el ajuste de registro. Las pruebas automatizadas del SDK no sustituyen esa verificación.
+Land usa el registro dinámico de Better Auth. Los [resultados por cliente](specs/auth.md) indican qué se verificó. Si alguno exige otro flujo, conservar el requisito de los tres y documentar el ajuste de registro. Las pruebas automatizadas del SDK no sustituyen esa verificación.
 
 ## Reparto entre agentes
 

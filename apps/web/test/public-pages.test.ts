@@ -19,6 +19,10 @@ for (const path of ["/", "/sign-in", "/team", "/invite", "/connect"]) {
       "strict-transport-security": "max-age=31536000",
       "x-content-type-options": "nosniff",
     });
+    // Astro removes the line breaks next to a tag, and with them the space between two words.
+    expect(await response.text()).not.toMatch(
+      /[\p{L},.:]<(?:a|code|strong)\b|<\/(?:a|code|strong)>\p{L}/u,
+    );
   });
 }
 
