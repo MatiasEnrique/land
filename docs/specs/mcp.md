@@ -4,6 +4,8 @@
 
 Un endpoint `/mcp` mediante Streamable HTTP. Las diez herramientas se registran explícitamente en `apps/worker/src/mcp.ts`. El cliente descubre sus esquemas de entrada y salida mediante `tools/list`. El SDK se ocupa del transporte. Cada `POST` recibe una sola respuesta JSON y `GET` devuelve `405`, porque Land no envía mensajes por iniciativa propia. Todas las llamadas a la cola llevan la autorización de [una conexión y un equipo](auth.md). `land_status` es el diagnóstico preexistente, fuera de las diez operaciones.
 
+Todas las sesiones de un agente reciben las instrucciones del servidor, use o no la cola. Por eso solo dicen cuándo usar Land y el orden de los pasos de cada rol. El detalle de un paso va en la descripción de su herramienta. Lo propio de un repositorio, como sus controles, va en las instrucciones de ese repositorio.
+
 ## Formato de los mensajes
 
 - JSON en `snake_case`. Los objetos son cerrados. En las tablas, `?` indica un campo que se puede omitir. Los campos opcionales de entrada no aceptan `null`. Todos los demás son obligatorios. Rechazar campos desconocidos, también dentro de listas.
