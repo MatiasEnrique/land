@@ -1,4 +1,9 @@
-import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
+import {
+  createMcpHandler,
+  isLegacyRequest,
+  McpServer,
+  WebStandardStreamableHTTPServerTransport,
+} from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Actor } from "./auth/actor";
 import { beginPublish } from "./queue/begin-publish";
@@ -293,7 +298,7 @@ export function createMcp({
     };
   }
 
-  return createMcpHandler(() => {
+  function createServer() {
     const server = new McpServer({ name: "land", version: "0.1.0" }, { instructions });
     server.registerTool(
       "land_status",
@@ -461,7 +466,24 @@ It is final. accepted integrates every attempt. rejected returns all of them to 
       ),
     );
     return server;
-  });
+  }
+
+  const handler = createMcpHandler(createServer, { legacy: "reject" });
+  return {
+    /**
+     * Each call has a single result, so answer it with a single JSON body. For the clients of
+     * 2025 the SDK would open an event stream, which takes one more trip to reach them.
+     */
+    async fetch(request: Request) {
+      // A GET of 2025 asks for a stream of notifications, and Land has none to send.
+      if (request.method !== "POST" || !(await isLegacyRequest(request))) {
+        return handler.fetch(request);
+      }
+      const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
+      await createServer().connect(transport);
+      return transport.handleRequest(request);
+    },
+  };
 }
 
 function countRows(data: object) {

@@ -43,7 +43,12 @@ function commonOptions({ database, origin, secret, onError }: IdentityConfig) {
     // Land applies its own limits, shared between instances, before calling the provider.
     rateLimit: { enabled: false },
     telemetry: { enabled: false },
-    advanced: { ipAddress: { disableIpTracking: true } },
+    advanced: {
+      ipAddress: { disableIpTracking: true },
+      // It would read the structure of every table in each request, one trip to D1 per table. The
+      // tests compare the migrations with what the provider expects.
+      database: { validateSchema: false },
+    },
     logger: { level: "error", log: () => onError?.() },
     // Without `throw` the provider prints the exception, which can hold data of the request.
     onAPIError: { throw: true, errorURL: `${origin}/connect` },

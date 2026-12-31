@@ -334,6 +334,54 @@ function newInstance() {
   return { reads, call };
 }
 
+it("answers MCP with one JSON body and never opens a stream", async () => {
+  const token = await connectedToken("sin-flujo@land.test");
+  const response = await postMcp(token, sized(100));
+  expect(response.headers.get("Content-Type")).toBe("application/json");
+  expect((await response.json<{ result: { tools: Array<unknown> } }>()).result.tools).toHaveLength(
+    11,
+  );
+  for (const method of ["GET", "DELETE"]) {
+    for (const version of ["2025-06-18", "2026-07-28"]) {
+      const stream = await send("/mcp", {
+        method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "text/event-stream",
+          "MCP-Protocol-Version": version,
+        },
+      });
+      expect(stream.status).toBe(405);
+    }
+  }
+});
+
+it("does not inspect the structure of D1 to answer", async () => {
+  const queries: Array<string> = [];
+  const DB = {
+    prepare(query: string) {
+      queries.push(query);
+      return env.DB.prepare(query);
+    },
+    batch: (statements: Array<D1PreparedStatement>) => env.DB.batch(statements),
+  };
+  const token = await connectedToken("estructura@land.test");
+  for (const path of ["/api/auth/jwks", "/api/connections", "/api/auth/get-session"]) {
+    await fetchWith({ DB }, path);
+  }
+  await fetchWith({ DB }, "/mcp", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json, text/event-stream",
+      "Content-Type": "application/json",
+    },
+    body: sized(100),
+  });
+  expect(queries).not.toEqual([]);
+  expect(queries.filter((query) => /sqlite_|pragma/i.test(query))).toEqual([]);
+});
+
 describe("signing keys", () => {
   afterEach(() => vi.useRealTimers());
 

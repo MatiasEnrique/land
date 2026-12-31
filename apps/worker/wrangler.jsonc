@@ -30,6 +30,8 @@
       // Invocation logs include URLs with parameters. Land writes its own minimal ones.
       "observability": { "enabled": true, "logs": { "invocation_logs": false } },
       "d1_databases": [{ "binding": "DB", "database_name": "land" }],
+      // Each request makes several trips to D1. Run close to the database, in the east of the US.
+      "placement": { "region": "aws:us-east-1" },
     },
   },
 }
