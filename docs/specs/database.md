@@ -1,0 +1,57 @@
+# D1 · Esquema lógico y atomicidad
+
+[Plan](../implementation.md) · [Cola](queue.md) · [Contrato MCP](mcp.md)
+
+Una D1 por entorno. SQL versionado en `apps/worker/migrations/`, tipos de Kysely en `src/db/schema.ts` del Worker. Sin catálogo de repositorios. Nombres SQL en `snake_case`. Las claves de identidad de Better Auth se adaptan a este contrato, sin copiar los datos de cuenta a la cola.
+
+## Esquema mínimo
+
+IDs y enumeraciones en `TEXT`. Fechas en `INTEGER`, segundos UTC dados por D1. Convertir a ISO solo al servir el MCP. Campos obligatorios salvo los marcados `?`. Usar restricciones `CHECK`, claves compuestas, índices parciales y consultas parametrizadas.
+
+| Registro      | Clave y contenido                                                                                                                                                                                                                                               |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identidad     | Migraciones compatibles con las versiones fijadas de Better Auth y sus plugins. Usuario, sesión, organización, miembro, invitación, cliente, autorización y tokens pertenecen al proveedor. Guardar `policy` en la organización o en una extensión 1 a 1.       |
+| `attempt`     | PK `(team_id, attempt_id)`. `implementation_id, attempt_number, author_id, repo, source_ref, source_sha, target_ref, first_queued_at, queued_at, retry_of?, state, reason?, claim_id?, claimed_by_grant_id?, expires_at?, policy?, publication_id?, ended_at?`. |
+| `publication` | PK `(team_id, publication_id)`. `repo, target_ref, base_sha, candidate_sha, policy, started_by_grant_id, execution_id, items_json, started_at, outcome, finished_at?, finished_by_grant_id?, evidence?`.                                                        |
+| `receipt`     | PK `(team_id, grant_id, operation, idempotency_key)`. `input_hash, result_json, created_at, expires_at`. Solo resultados de escritura con campos permitidos.                                                                                                    |
+
+`author_id` es el ID de usuario. Las referencias históricas a un autor o una conexión no deben desaparecer al revocar la membresía. Mantener una asociación de autorización a la membresía original si la versión fijada del proveedor no incluye esa información. Probar esa integración en la primera entrega.
+
+### Restricciones
+
+- FK `(team_id, retry_of)` al intento anterior y `(team_id, publication_id)` a la publicación. Unicidad de `(team_id, retry_of)` para sucesores. `attempt_number` es un entero que empieza en 1 y aumenta en uno respecto de la fila anterior. Exigir unicidad de `(team_id, implementation_id, attempt_number)` y usar esa clave para ordenar `status`. Una implementación solo puede tener un intento en `queued|claimed|publishing`. Validar el linaje con `INSERT … SELECT` desde el conflicto y copiar sus datos inmutables.
+- Índice único parcial para `(team_id, repo, target_ref, source_sha)` en `queued|claimed|publishing|integrated`. Un segundo envío devuelve el resultado descrito en [identidad de la cola](queue.md). Resolver la colisión dentro de la escritura. Nunca transferir la autoría con un upsert.
+- Solo `claimed` guarda el conjunto completo de reserva, titular, vencimiento y política. En `publishing` y `integrated` se exige el vínculo a publicación, que conserva la política. Solo `conflict` admite y exige motivo. `ended_at` existe exclusivamente para intentos terminales.
+- `items_json` es el vector ordenado e inmutable de pares `attempt_id, claim_id`. Comprobar tipo, cardinalidad, unicidad y pertenencia al equipo al crearlo. Al rechazar una publicación, limpiar los vínculos actuales de sus intentos y conservar el vector original. `pending` carece de datos de cierre. `accepted|rejected` exige instante, conexión y evidencia.
+- Indexar las búsquedas por equipo y estado, por equipo/repositorio/destino, por implementación y número de intento, y por publicación. Indexar vencimiento de recibos. Verificar con un plan de consulta sobre datos representativos. `list` usa el estado efectivo de una reserva vencida.
+- No hay FK entre intentos y filas de otros equipos, ni búsqueda de un intento o de un recibo por ID solo. Aplicar el filtro de equipo también en lecturas y en todo `JOIN`.
+
+## Escrituras
+
+El reloj, la validación de membresía y las condiciones de estado pertenecen a la escritura. Usar `auth/access.ts` para la pertenencia y la conexión, `queue/claim-conditions.ts` para la reserva vigente y `db/receipts.ts` para el reenvío. Evitar leer, decidir en JavaScript y escribir sin volver a verificar la condición.
+
+[D1 administra las transacciones](https://developers.cloudflare.com/d1/sql-api/sql-statements/#transactions). Compilar sentencias parametrizadas con Kysely y usar [D1.batch](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch) cuando haya varias. Un `UPDATE` con cero filas no revierte el resto. El resultado se debe calcular en SQL usando la evidencia de **esa ejecución**. La mitad de un lote nunca se confirma.
+
+1. Verificar identidad y forma. Canonicalizar el objeto validado sin `idempotency_key`, con claves en orden lexicográfico, valores normalizados y orden de los arrays preservado. Calcular SHA-256 de su JSON compacto UTF-8 con la API estándar.
+2. Buscar el recibo dentro del ámbito autorizado. Misma huella devuelve el resultado original sin mutación, incluyendo `created` y los tiempos originales. Otra huella devuelve `key_reused`. La revocación tiene precedencia sobre la lectura de cualquier recibo.
+3. Sin recibo, ejecutar la operación y el alta del recibo en el mismo lote transaccional. Registrar éxitos y rechazos de negocio deterministas. Excluir fallos de identidad, formato, acceso e infraestructura. Si compiten dos solicitudes, una colisión de clave debe abortar todos los efectos de la segunda. Volver a leer el recibo con acceso vigente. No tratar cualquier error de unicidad como reenvío.
+4. Una lectura de recibo es histórica. Para saber si sigue vigente una reserva, consultar el estado y contrastar su vencimiento. Para publicar, Land debe comprobar nuevamente la reserva y el integrador [recuperar el resultado de Git](queue.md).
+
+### Caso crítico de publicación
+
+- Recibir hasta cien pares con un solo parámetro JSON y expandir `json_each(?)`. Con dos parámetros por fila se superaría el [límite de D1](https://developers.cloudflare.com/d1/platform/limits/) de 100 parámetros por sentencia. Validar la lista antes de entrar a SQL.
+- Crear un ID de ejecución interno nuevo. Insertar la publicación solo si el número de pares elegibles distintos coincide con el total solicitado, incluida la autorización vigente y el destino único.
+- Actualizar los intentos solo si esa misma ejecución creó la publicación. Si se reutilizó el ID de otra ejecución, no asociar filas aunque cambie la entrada. Devolver `publication_id_reused` para otra intención que use el mismo ID.
+- Al insertar el recibo, comprobar que el conjunto vinculado coincide exactamente con el candidato. Distinguir rechazo legítimo de resultado inconsistente. Un `CHECK` que rechace el valor interno de inconsistencia aborta el lote completo. Hacer la comprobación equivalente en `finish_publish`, bloqueando cambios sobre publicaciones ya cerradas.
+- En `claim` y las demás escrituras simples usar cambios condicionados por estado, equipo y titular. Una actualización con cero filas no puede producir un recibo de éxito. Respetar el [contrato de errores](mcp.md).
+
+## Retención inicial
+
+Garantizar reenvío durante 24 horas desde el primer resultado, sin ampliar al repetir. Pasada la ventana, consultar el estado antes de decidir una intención nueva. Conservar linajes terminales 90 días desde el último cierre. La deduplicación de integrados alcanza el historial retenido. Nunca purgar una cadena con intentos activos o una publicación pendiente. Al limpiar, respetar referencias entre lotes, sucesores y recibos. Eliminar por lotes acotados fuera del camino crítico, mediante una tarea de mantenimiento del operador. No usar la limpieza para implementar vencimientos de reservas.
+
+## Aceptación
+
+- **D1.** Aplicar migraciones en base vacía y desde el esquema anterior. Comprobar estados imposibles, FK cruzada, sucesores competidores y unicidad de SHA por destino. Probar con datos de dos equipos.
+- **D2.** Repetir una reserva después de su vencimiento y reasignación. Devolver el valor histórico sin alterar al titular actual. Probar colisión concurrente de clave, entrada distinta y baja antes de recuperar el recibo.
+- **D3.** Probar un lote de 100 y forzar una fila faltante. Comprobar en tablas que no quedó publicación, intento parcialmente cambiado ni recibo exitoso. Repetir con una confirmación y con un ID de publicación ya ocupado.
+- **D4.** Verificar límites exactos de retención, estado efectivo al vencer y limpieza con una publicación todavía pendiente. La prueba usa D1 local y migraciones reales.

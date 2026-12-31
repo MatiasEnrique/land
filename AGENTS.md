@@ -3,7 +3,8 @@
 Leé la guía que corresponde al cambio.
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) explica dónde va el código y qué módulos pueden depender entre sí.
-- [LAND.md](LAND.md) define las herramientas, los permisos y las transiciones de la cola.
+- [LAND.md](LAND.md) resume el flujo y las decisiones de producto.
+- [docs/implementation.md](docs/implementation.md) enlaza los contratos y casos de aceptación. Leé los de tu entrega antes de implementarla.
 - [CONTRIBUTING.md](CONTRIBUTING.md) cubre instalación, desarrollo local y verificaciones.
 - [specs/README.md](specs/README.md) explica los límites del modelo TLA+.
 

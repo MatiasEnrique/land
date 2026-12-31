@@ -31,6 +31,7 @@ it.each([
   { next: "PartialBatch", invariant: "Exclusive", config: batch },
   { next: "TipOnly", invariant: "AtMostOnce", config: retries },
   { next: "ReusedId", invariant: "Exclusive", config: retries },
+  { next: "TimeoutReject", invariant: "Truthful", config: retries },
 ])("detects a violation of $invariant in $next", async ({ next, invariant, config }) => {
   const result = await checkScenario(config, next, invariant);
   expect(result.status, result.failure?.message).toBe("invariant-violation");
@@ -41,4 +42,10 @@ it("can confirm a whole batch after the branch advanced past its candidate", asy
   const result = await checkScenario(batch, "LateConfirmation", "NeverRecovered");
   expect(result.status, result.failure?.message).toBe("invariant-violation");
   expect(result.violation?.name).toBe("NeverRecovered");
+});
+
+it("can reclaim after a definitive refusal without a new commit on the branch", async () => {
+  const result = await checkScenario(retries, "Next", "NeverReclaimed");
+  expect(result.status, result.failure?.message).toBe("invariant-violation");
+  expect(result.violation?.name).toBe("NeverReclaimed");
 });

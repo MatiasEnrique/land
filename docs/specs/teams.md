@@ -1,0 +1,36 @@
+# Equipos y preferencias
+
+[Plan](../implementation.md) · [Acceso](auth.md) · [Web](web.md) · [Almacenamiento](database.md)
+
+Una [organización de Better Auth](https://better-auth.com/docs/plugins/organization) equivale a un equipo. Usar su ID estable como `team_id`. Dos equipos pueden trabajar con el mismo repositorio, destino y SHA y deben ver colas independientes.
+
+## Operaciones de la web
+
+Usar los métodos de organización del cliente de Better Auth detrás de la web. Los nombres de esta tabla describen la interfaz de Land con el adaptador. No duplicar esos endpoints ni permitir que los métodos genéricos del proveedor eviten las reglas.
+
+| Acción             | Entrada                                | Resultado y autorización                                                                                                                            |
+| ------------------ | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Crear              | `name` recortado, de 1 a 80 caracteres | Una sesión verificada crea el equipo. El servidor genera ID y slug único. El creador es propietario. Política inicial `squash`.                     |
+| Seleccionar        | `team_id`                              | Requerir membresía actual. Cambia el equipo de la sesión web. Las conexiones MCP conservan su selección.                                            |
+| Ver equipo         | `team_id`                              | Miembros ven nombre, política y miembros. Solo la administración ve invitaciones pendientes.                                                        |
+| Invitar            | `team_id, email`                       | Propietario o administrador. Enviar una invitación de miembro. Si ya es miembro, indicar `already_member`. Repetir no duplica invitaciones activas. |
+| Aceptar o rechazar | ID de invitación                       | Exigir correo verificado del destinatario y una invitación vigente. La aceptación crea una sola membresía aun si hay dos clics.                     |
+| Revocar invitación | `team_id` e ID de invitación           | Administración. Invalidar el enlace pendiente.                                                                                                      |
+| Retirar miembro    | `team_id, membership_id`               | Administración. Impedir quitar al último propietario. Invalidar acceso en la misma operación lógica.                                                |
+| Cambiar política   | `team_id, policy`                      | Administración. Solo `squash` o `preserve`. Mostrar el resultado persistido.                                                                        |
+
+La administración del equipo es independiente del uso del MCP. Un miembro ordinario puede ejecutar cualquiera de las diez herramientas respetando la identidad del autor y la reserva correspondiente. El equipo despliega y reinicia sus propios integradores. Ninguna pantalla designa a un integrador ni solicita acceso a GitHub.
+
+## Preferencias y bajas
+
+- `squash` produce un commit por implementación. `preserve` conserva la secuencia de commits. El integrador ejecuta la política. Land la captura al reservar y la devuelve también al renovar.
+- Una modificación afecta a reservas nuevas. Una reserva vigente conserva su política. Si hay políticas mezcladas, separar los lotes o liberar y volver a reservar. Una publicación iniciada conserva su candidato.
+- Una baja conserva el historial. El trabajo ya encolado sigue disponible para el equipo. Una reserva de una conexión revocada vuelve a estar disponible al vencer. Un intento devuelto por conflicto queda en el historial y solo su autor con acceso vigente puede reintentarlo. Una publicación incierta se recupera según [la cola](queue.md).
+- Las invitaciones vencen a las 48 horas como valor inicial. Reenviar una vencida o revocada crea otra. Usar los errores públicos `invitation_unavailable` para un enlace inválido, vencido o ajeno, `forbidden` para una acción sin autoridad y `last_owner` al intentar retirar al último propietario.
+
+## Aceptación
+
+- **T1.** Crear, invitar y aceptar desde otra sesión. Denegar email equivocado, email sin verificar y enlace revocado. Repetir la aceptación deja una sola membresía.
+- **T2.** Un miembro puede integrar y no puede editar preferencias ni invitar. Comprobarlo también contra el endpoint directo del proveedor. El equipo A no ve los miembros ni las invitaciones de B.
+- **T3.** Cambiar de política entre dos reservas. Verificar el valor de cada una, rechazar el lote mixto y conservar su estado.
+- **T4.** Retirar y volver a invitar a la misma persona. Las credenciales previas siguen inválidas. La cola no pierde intentos ni publicaciones.

@@ -2,8 +2,8 @@
 EXTENDS Naturals, Sequences, FiniteSets
 
 CONSTANTS Items, Workers, MaxAttempts, MaxLeases, MaxPublications
-VARIABLES jobs, publications, history
-vars == <<jobs, publications, history>>
+VARIABLES jobs, publications, history, refusals
+vars == <<jobs, publications, history, refusals>>
 
 \* One team, repository and destination. All items start submitted.
 \* An attempt names an immutable source. Lease numbers never repeat per item.
@@ -12,30 +12,31 @@ Init ==
        [state |-> "queued", attempt |-> 1, owners |-> {}, lease |-> 0]]
   /\ publications = <<>>
   /\ history = <<>>
+  /\ refusals = {}
 
 Claim(i, w) ==
   /\ jobs[i].state = "queued"
   /\ jobs[i].lease < MaxLeases
   /\ jobs' = [jobs EXCEPT ![i].state = "claimed",
                          ![i].owners = @ \cup {w}, ![i].lease = @ + 1]
-  /\ UNCHANGED <<publications, history>>
+  /\ UNCHANGED <<publications, history, refusals>>
 
 \* Expiration and voluntary release both invalidate the reservation.
 Return(i, state) ==
   /\ jobs[i].state = "claimed"
   /\ jobs' = [jobs EXCEPT ![i].state = state, ![i].owners = {}]
-  /\ UNCHANGED <<publications, history>>
+  /\ UNCHANGED <<publications, history, refusals>>
 
 Cancel(i) ==
   /\ jobs[i].state \in {"queued", "claimed"}
   /\ jobs' = [jobs EXCEPT ![i].state = "cancelled", ![i].owners = {}]
-  /\ UNCHANGED <<publications, history>>
+  /\ UNCHANGED <<publications, history, refusals>>
 
 Retry(i) ==
   /\ jobs[i].state = "conflict"
   /\ jobs[i].attempt < MaxAttempts
   /\ jobs' = [jobs EXCEPT ![i].state = "queued", ![i].attempt = @ + 1]
-  /\ UNCHANGED <<publications, history>>
+  /\ UNCHANGED <<publications, history, refusals>>
 
 \* A publication ID represents a specific candidate and the base it used.
 Start(batch, w, tokens) ==
@@ -44,7 +45,7 @@ Start(batch, w, tokens) ==
   /\ publications' = Append(publications,
       [items |-> batch, actor |-> w, leases |-> tokens, base |-> Len(history),
        attempts |-> [i \in batch |-> jobs[i].attempt], outcome |-> "pending"])
-  /\ UNCHANGED history
+  /\ UNCHANGED <<history, refusals>>
 
 Begin ==
   /\ Len(publications) < MaxPublications
@@ -61,13 +62,24 @@ Landed(p) == \E n \in DOMAIN history : history[n] = p
 Advance ==
   /\ ~Landed(0)
   /\ history' = Append(history, 0)
-  /\ UNCHANGED <<jobs, publications>>
+  /\ UNCHANGED <<jobs, publications, refusals>>
 
-Push(p) ==
+CanPush(p) ==
   /\ publications[p].outcome = "pending"
   /\ publications[p].base = Len(history)
+  /\ p \notin refusals
+
+Push(p) ==
+  /\ CanPush(p)
   /\ history' = Append(history, p)
-  /\ UNCHANGED <<jobs, publications>>
+  /\ UNCHANGED <<jobs, publications, refusals>>
+
+\* A definitive rejection of the only push can leave the base unchanged.
+\* A timeout provides no such evidence and leaves CanPush enabled.
+Refuse(p) ==
+  /\ CanPush(p)
+  /\ refusals' = refusals \cup {p}
+  /\ UNCHANGED <<jobs, publications, history>>
 
 Resolve(p, result) ==
   /\ publications' = [publications EXCEPT ![p].outcome = result]
@@ -75,14 +87,14 @@ Resolve(p, result) ==
        THEN [jobs[i] EXCEPT !.state = IF result = "accepted" THEN "integrated" ELSE "queued",
                             !.owners = {}]
        ELSE jobs[i]]
-  /\ UNCHANGED history
+  /\ UNCHANGED <<history, refusals>>
 
 Finish(p) ==
   /\ publications[p].outcome = "pending"
   /\ \/ /\ Landed(p)
         /\ Resolve(p, "accepted")
      \/ /\ ~Landed(p)
-        /\ publications[p].base < Len(history)
+        /\ (p \in refusals \/ publications[p].base < Len(history))
         /\ Resolve(p, "rejected")
 
 Done ==
@@ -100,7 +112,7 @@ Next ==
        \/ Retry(i)
   \/ Begin
   \/ Advance
-  \/ \E p \in DOMAIN publications : Push(p) \/ Finish(p)
+  \/ \E p \in DOMAIN publications : Push(p) \/ Refuse(p) \/ Finish(p)
   \/ Done
 
 Pending(i) == {p \in DOMAIN publications :
@@ -126,7 +138,9 @@ AtMostOnce == \A i \in Items : Cardinality(Commits(i)) <= 1
 Truthful ==
   /\ \A p \in DOMAIN publications :
        /\ publications[p].outcome = "accepted" => Landed(p)
-       /\ publications[p].outcome = "rejected" => ~Landed(p)
+       /\ p \in refusals => ~Landed(p)
+       /\ publications[p].outcome = "rejected" =>
+            (~Landed(p) /\ (p \in refusals \/ publications[p].base < Len(history)))
   /\ \A i \in Items :
        /\ (jobs[i].state = "integrated") =
           (\E p \in DOMAIN publications :

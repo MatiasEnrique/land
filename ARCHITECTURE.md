@@ -2,7 +2,7 @@
 
 Land se organiza como un monolito modular para un único Worker de Cloudflare. El equipo aporta el integrador que prepara los cambios y publica en Git. Land coordina el acceso a la cola. El remoto de Git conserva el código y el historial.
 
-[Contrato del producto](LAND.md) · [Desarrollo local](CONTRIBUTING.md) · [Modelo de concurrencia](specs/README.md)
+[Contrato del producto](LAND.md) · [Especificaciones y entregas](docs/implementation.md) · [Desarrollo local](CONTRIBUTING.md) · [Modelo de concurrencia](specs/README.md)
 
 ## Por dónde empezar
 
@@ -12,7 +12,7 @@ Land se organiza como un monolito modular para un único Worker de Cloudflare. E
 | La interfaz y los errores públicos de una herramienta MCP      | [mcp.ts](apps/worker/src/mcp.ts) y [mcp.test.ts](apps/worker/src/mcp.test.ts) |
 | La conexión a D1                                               | [apps/worker/src/db/client.ts](apps/worker/src/db/client.ts)                  |
 | La portada                                                     | [apps/web/src/pages/index.astro](apps/web/src/pages/index.astro)              |
-| Las transiciones permitidas o la recuperación de publicaciones | [LAND.md](LAND.md) y [specs/Queue.tla](specs/Queue.tla)                       |
+| Las transiciones permitidas o la recuperación de publicaciones | [LAND.md](LAND.md) y [los modelos TLA+](specs/README.md)                      |
 | Las reglas de dependencias                                     | [oxlint.config.ts](oxlint.config.ts) y [sus pruebas](oxlint.config.test.ts)   |
 
 **Estado actual.** El Worker responde a `GET /health` y a `/mcp`. Para ver cómo se conectan las piezas, seguí `land_status`. El punto de entrada inyecta una función que consulta D1. El adaptador MCP la invoca y traduce el resultado. La [prueba de integración](apps/worker/test/worker.test.ts) recorre el camino con un cliente MCP real y D1 local. El modelo de la cola se ejecuta en Node, fuera del Worker.
@@ -51,6 +51,8 @@ apps/
       + begin-publish.test.ts
     migrations/              Migraciones SQL versionadas
     test/                    Pruebas de extremo a extremo y entre equipos
+docs/implementation.md       Entregas y criterios de aceptación
+docs/specs/                  Contratos funcionales y técnicos
 specs/                       TLA+, perfiles y contraejemplos
 ```
 
@@ -67,7 +69,7 @@ Organizamos la cola por caso de uso, siguiendo [Vertical Slice Architecture](htt
 | `begin_publish`, `finish_publish` | `begin-publish.ts`, `finish-publish.ts` |
 | `list`, `status`                  | `list.ts`, `status.ts`                  |
 
-1. Definir el comportamiento observable en [LAND.md](LAND.md). Si cambia una transición o una garantía de concurrencia, actualizar el modelo y sus contraejemplos.
+1. Definir el comportamiento observable en [el contrato MCP](docs/specs/mcp.md) y las [transiciones de la cola](docs/specs/queue.md). Actualizar [LAND.md](LAND.md) si cambia una decisión de producto. Si cambia una transición o una garantía de concurrencia, actualizar el modelo y sus contraejemplos.
 2. Escribir una prueba junto a la operación. Para `begin_publish`, el ejemplo central es cancelar B mientras se prepara A + B + C. Probar ambos órdenes contra D1 local.
 3. Implementar `beginPublish` en `begin-publish.ts`. Recibe el actor, la entrada validada y el acceso a datos. Mantener los tipos específicos, las decisiones, la escritura condicional y el resultado tipado juntos.
 4. Registrar `begin_publish` explícitamente en `mcp.ts`. Validar la forma del mensaje, invocar la función y traducir su resultado al protocolo. Cubrir la herramienta en las pruebas de aislamiento entre equipos.
@@ -96,12 +98,12 @@ La [regla de imports](https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-res
 1. Al autorizar el MCP, el usuario elige un equipo al que pertenece. Vincular ese equipo al [consentimiento de Better Auth](https://better-auth.com/docs/plugins/oauth-provider/sign-in-flow). Cambiar de equipo en la web conserva las autorizaciones previas en su equipo original. Exigir [correo verificado para aceptar invitaciones](https://better-auth.com/docs/plugins/organization).
 2. Configurar un origen público fijo. Validar el host, verificar `Origin` cuando esté presente y usar el [recurso MCP exacto](https://modelcontextprotocol.io/specification/latest/basic/authorization) como audiencia. Verificar emisor, vigencia y autenticidad con el [adaptador MCP de Better Auth](https://better-auth.com/docs/plugins/mcp). Reservar la sesión de navegador para la web.
 3. Construir el actor por petición. Verificar que siguen vigentes su membresía y la autorización específica del cliente. [Borrar el consentimiento no invalida los tokens emitidos](https://better-auth.com/docs/plugins/oauth-provider/clients). Una baja debe invalidar también el acceso anterior si la persona vuelve a entrar al equipo.
-4. Aplicar el permiso mínimo. Los miembros consultan y encolan. Solo el autor cancela o corrige su intento. Para reservar, publicar y reconciliar se requiere permiso explícito de integración. Vincular la reserva a la autorización concreta para distinguir dos integradores del mismo usuario.
+4. Todos los miembros pueden usar la cola e informar el resultado de una publicación. No hay un rol especial de integrador. Solo el autor cancela o corrige su intento. Vincular la reserva a la autorización concreta para distinguir dos integradores del mismo usuario.
 5. Filtrar cada lectura y escritura por el equipo del actor, incluidos los reenvíos, cursores y búsquedas por ID. En una mutación, comprobar la autorización vigente en la misma escritura que modifica la cola. Así, si la revocación se confirmó primero, la operación falla. Una referencia ajena se trata igual que una inexistente.
 
 ## Datos mínimos
 
-Además de las tablas de identidad, proponemos tres tablas. Las claves únicas y relaciones entre filas de la cola incluyen `team_id`. Las claves foráneas compuestas impiden cruces al escribir. Las consultas deben aislar las lecturas por separado.
+El [esquema de D1](docs/specs/database.md) añade tres tablas a las de identidad. Las claves únicas y relaciones entre filas de la cola incluyen `team_id`. Las claves foráneas compuestas impiden cruces al escribir. Las consultas deben aislar las lecturas por separado.
 
 | Tabla         | Datos y restricciones                                                                                                                                                                                                                                              |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -109,9 +111,9 @@ Además de las tablas de identidad, proponemos tres tablas. Las claves únicas y
 | `publication` | ID, destino, base esperada, SHA candidato, conjunto exacto de intentos y reservas, integrador y resultado. El contenido del candidato queda fijo después de la autorización.                                                                                       |
 | `receipt`     | Equipo, autorización, operación, clave de solicitud, huella de la entrada normalizada y resultado mínimo estable. Restricción única sobre el ámbito y la clave.                                                                                                    |
 
-El primer envío genera el ID de implementación. Una corrección copia la identidad del intento en conflicto y conserva su fecha original. La cola puede mostrarla con prioridad para el siguiente lugar libre. Agregar trabajo voluntariamente exige cancelar y crear otra implementación. Listar por cursor con desempate por ID, con índices para equipo y para equipo, repositorio y destino.
+El primer envío genera el ID de implementación. Un índice único parcial por equipo, repositorio, destino y SHA evita duplicar un intento activo o integrado. Una corrección copia la identidad del intento en conflicto y conserva su fecha original. La cola la muestra con prioridad para el siguiente lugar libre. Agregar trabajo voluntariamente exige cancelar y crear otra implementación. Listar por cursor con desempate por ID, con índices para equipo y para equipo, repositorio y destino.
 
-**Por qué guardar el resultado de una escritura.** Si se pierde la respuesta de `claim`, la reserva vence y otra máquina la toma, el estado actual ya no permite reconstruir la respuesta original. Un recibo permite devolver la misma reserva vencida sin otorgar otra. La misma clave con otra entrada falla. Repetir una respuesta nunca renueva permisos ni habilita repetir un push. La retención de recibos debe cubrir la ventana de reenvío que se publique en el contrato.
+**Por qué guardar el resultado de una escritura.** Si se pierde la respuesta de `claim`, la reserva vence y otra máquina la toma, el estado actual ya no permite reconstruir la respuesta original. Un recibo permite devolver la misma reserva vencida sin otorgar otra. La misma clave con otra entrada falla. Repetir una respuesta nunca renueva permisos ni habilita repetir un push. La retención de recibos debe cubrir la [ventana de reenvío](docs/specs/database.md).
 
 ## Concurrencia en D1
 
@@ -122,7 +124,7 @@ El primer envío genera el ID de implementación. Una corrección copia la ident
 **Autorizar un lote.** Supongamos que se preparó un único candidato con A, B y C. Si se canceló B, actualizar A y C dejaría una autorización para un candidato que todavía contiene B. El integrador debe reconstruirlo. La operación `begin_publish` sigue este orden dentro del mismo lote transaccional.
 
 1. Exigir una lista acotada, sin repeticiones y con al menos un elemento. Generar un identificador interno nuevo para esta ejecución, distinto de la clave de reenvío del cliente.
-2. Insertar la publicación mediante `INSERT … SELECT` solo cuando todos los pares de intento y reserva son elegibles. Comparar el número de intentos **distintos** elegibles con el tamaño solicitado. Exigir el mismo equipo, repositorio, destino, integrador y reservas vigentes.
+2. Insertar la publicación mediante `INSERT … SELECT` solo cuando todos los pares de intento y reserva son elegibles. Comparar el número de intentos **distintos** elegibles con el tamaño solicitado. Exigir el mismo equipo, repositorio, destino, política, conexión titular y reservas vigentes.
 3. Pasar a `publishing` únicamente los integrantes de la publicación creada **por esta ejecución**. Comprobar solo que exista el ID de publicación permitiría que un reenvío con otro lote le agregue intentos.
 4. Insertar el recibo con un resultado calculado en SQL. Si se creó la publicación, comprobar que estén vinculados todos los intentos solicitados. Una discrepancia se codifica como un valor que viola el `CHECK` del recibo para revertir el lote. Un rechazo legítimo se registra sin modificar los intentos.
 
@@ -140,7 +142,7 @@ El integrador trabaja solo con remotos y destinos permitidos en su configuració
 | El remoto rechazó definitivamente la actualización y el candidato no entró.                                                                                                           | Liberar todo el lote para preparar otro candidato.                        |
 | Hay un timeout, falta historial o la operación sigue en vuelo.                                                                                                                        | Mantener la publicación pendiente. Los demás intentos siguen disponibles. |
 
-Resolver una publicación exige que siga pendiente y que todos sus intentos conserven ese ID. El resultado debe ser indivisible e irreversible. Proponemos admitir que otro integrador autorizado del equipo reconcilie una publicación abandonada con evidencia del remoto. El tiempo transcurrido por sí solo jamás la libera. Land confía en ese informe y no puede impedir pushes por fuera del protocolo.
+Resolver una publicación exige que siga pendiente y que todos sus intentos conserven ese ID. El resultado debe ser indivisible e irreversible. El equipo reinicia el integrador. Cualquier miembro vigente puede resolver una publicación pendiente con [evidencia del remoto](docs/specs/queue.md). El tiempo transcurrido por sí solo jamás la libera. Land confía en ese informe y no puede impedir pushes por fuera del protocolo.
 
 ## Seguridad y evolución
 
@@ -150,8 +152,6 @@ Resolver una publicación exige que siga pendiente y que todos sus intentos cons
 - **Contribuciones externas.** Ejecutar `pnpm check` sobre el lockfile congelado en un entorno sin secretos de despliegue. Aplicar [permisos mínimos y acciones fijadas por SHA](https://docs.github.com/en/actions/reference/security/secure-use). Definir la licencia y un canal privado para informar vulnerabilidades antes de invitar contribuciones.
 - **Escala.** Medir latencia por operación, consultas por sondeo, reservas vencidas y antigüedad de publicaciones inciertas. Una [base D1 procesa consultas de a una](https://developers.cloudflare.com/d1/platform/limits/). Optimizar índices, paginación y frecuencia de consulta antes de particionar por equipo. Si se habilitan [réplicas de lectura](https://developers.cloudflare.com/d1/best-practices/read-replication/), mantener las decisiones de autorización y reserva en el primario.
 
-## A cerrar antes de implementar
+## Verificación inicial
 
-- Quién puede otorgar el permiso de integración. Proponemos que un administrador lo habilite y que el usuario lo consienta por cliente.
-- Qué clientes MCP se admitirán al inicio. Validar el registro y el flujo OAuth de Better Auth en Workers con D1 local.
-- Cuánto duran la reserva, la ventana de reenvío y la retención del historial. Publicar límites explícitos para el tamaño de lote y la paginación.
+El [plan de entregas](docs/implementation.md) comienza probando OAuth en el Worker con D1, Claude Code, Codex CLI y Antigravity. El [contrato de identidad](docs/specs/auth.md) define cómo distinguir conexiones y qué evidencia de compatibilidad registrar. Los límites de reserva, lote, reenvío y retención son parámetros del primer ensayo.

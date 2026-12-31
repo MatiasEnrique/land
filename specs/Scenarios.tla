@@ -27,7 +27,7 @@ PartialBatch ==
                [items |-> Items, actor |-> w, base |-> Len(history),
                 leases |-> [i \in Items |-> jobs[i].lease],
                 attempts |-> [i \in Items |-> jobs[i].attempt], outcome |-> "pending"])
-          /\ UNCHANGED history
+          /\ UNCHANGED <<history, refusals>>
 
 \* The response was lost. Looking at just the tip can resubmit a landed item.
 TipOnly ==
@@ -48,7 +48,23 @@ ReusedId ==
        /\ jobs[i].state = "claimed"
        /\ jobs[i].owners = {publications[p].actor}
        /\ jobs' = [jobs EXCEPT ![i].state = "publishing"]
-       /\ UNCHANGED <<publications, history>>
+       /\ UNCHANGED <<publications, history, refusals>>
+
+\* A timeout is incorrectly treated as a definitive rejection.
+TimeoutReject ==
+  \/ Next
+  \/ \E p \in DOMAIN publications :
+       /\ CanPush(p)
+       /\ Resolve(p, "rejected")
+
+\* After an explicit rejection a new lease can be granted on the same base.
+NeverReclaimed ==
+  ~(\E p \in refusals :
+     /\ publications[p].outcome = "rejected"
+     /\ publications[p].base = Len(history)
+     /\ \E i \in publications[p].items :
+          /\ jobs[i].state = "claimed"
+          /\ jobs[i].lease > publications[p].leases[i])
 
 \* Restrict the witness search to histories that stop moving once the
 \* integrator confirms. Any later tip must have arrived before confirmation.

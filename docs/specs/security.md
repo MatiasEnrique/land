@@ -1,0 +1,37 @@
+# Seguridad y privacidad
+
+[Plan](../implementation.md) · [OAuth](auth.md) · [MCP](mcp.md) · [Operación](deployment.md)
+
+Land confía en los informes de Git de los miembros actuales del equipo. Cualquier miembro puede actuar como integrador y declarar el resultado de una publicación. Un informe falso puede dejar la cola en desacuerdo con Git. La protección de la rama y las credenciales de publicación quedan en manos del equipo.
+
+## Fronteras
+
+- **Equipo.** Resolver la identidad desde la conexión, comprobar su membresía original y filtrar por equipo en cada consulta, incluidos recibos y cursores. Comprobar acceso dentro de la misma escritura condicional. Un ID de otro equipo se trata como desconocido. En el equipo, solo el autor cancela o corrige y solo la conexión titular utiliza una reserva.
+- **HTTP.** Fijar `LAND_ORIGIN` por entorno. Validar host y el encabezado `Origin` cuando esté presente. Permitir clientes de terminal sin `Origin` con bearer válido. Aplicar las protecciones de sesión y CSRF de Better Auth a la web. Usar cookies `HttpOnly` y `Secure` en HTTPS, sin acceso desde otros dominios. No aceptar tokens MCP en la URL. Respetar los métodos y tipos de contenido del [transporte MCP](https://modelcontextprotocol.io/specification/latest/basic/transports).
+- **Acceso público.** Responder `401` con desafío para token ausente, revocado o inválido, `403` para origen rechazado o membresía inválida con identidad vigente, `405` para método no admitido, `413` por tamaño, `429` con `Retry-After` al superar el límite y `503` ante indisponibilidad previa al protocolo. Evitar redirecciones de MCP al inicio de sesión web.
+- **Navegador.** Proteger estáticos y respuestas dinámicas con CSP compatible con los scripts de Astro, `frame-ancestors 'none'`, `nosniff` y `Referrer-Policy: no-referrer`. Usar `Cache-Control: no-store` para respuestas privadas. Tratar nombres externos como texto, nunca como HTML ni instrucciones. Limitar el retorno desde invitaciones y acceso por correo a rutas locales previstas.
+
+## Registro OAuth
+
+Para la prueba de [los tres clientes](auth.md), permitir [registro dinámico sin sesión](https://better-auth.com/docs/plugins/oauth-provider/clients) solo de clientes públicos con PKCE S256. Aplicar la misma validación al endpoint directo del proveedor. No confiar en el nombre o icono anunciado por el cliente. El consentimiento muestra el destino del retorno.
+
+Admitir inicialmente HTTP local en `127.0.0.1` o `localhost`, ruta `/callback` o `/callback/<id>` con un único ID válido, y el retorno HTTPS exacto `https://antigravity.google/oauth-callback`. Comparar con lo registrado, con la única variación de puerto local que corresponda al [flujo para aplicaciones nativas](https://www.rfc-editor.org/rfc/rfc8252#section-7.3). Rechazar comodines, credenciales, fragmentos y destinos externos distintos. Probar cada retorno con el cliente real antes de ampliar esta lista. No solicitar logos, documentación ni metadatos de URLs de terceros.
+
+## Identificadores y Git
+
+- El cliente convierte `git@github.com:Equipo/Proyecto.git` y `https://github.com/Equipo/Proyecto` en `github.com/equipo/proyecto`. Descartar credenciales sin registrarlas. Host DNS ASCII en minúsculas, sin puerto. Eliminar un sufijo `.git`. Usar minúsculas en la ruta de GitHub.com y preservar la caja en otros hosts. El Worker solo admite la forma canónica, hasta 255 caracteres, con dos o más segmentos de ruta de letras ASCII, dígitos, punto, guion o guion bajo. Rechazar segmentos vacíos, `.`, `..`, esquemas, `@`, escapes, parámetros y fragmentos.
+- Ramas de hasta 255 caracteres con prefijo `refs/heads/` y al menos un segmento. Aceptar el mismo alfabeto de ruta, sin segmentos vacíos, iniciados en punto o terminados en `.lock`, sin `..`, punto final ni nombre de rama iniciado en guion. Cubrir este subconjunto de [referencias válidas de Git](https://git-scm.com/docs/git-check-ref-format) con pruebas. Usar los SHA completos definidos en [MCP](mcp.md).
+- El integrador resuelve el identificador contra sus remotos locales permitidos. Nunca clonar una URL recibida, interpolar argumentos en shell ni ejecutar código del candidato con las credenciales de publicación disponibles.
+
+## Recursos y datos
+
+Parámetros de ensayo ajustables. Leer como máximo 64 KiB por solicitud MCP o de registro, incluso sin `Content-Length`. Rechazar la entrada completa si excede el límite. Empezar con 300 peticiones MCP por minuto por conexión, 10 registros por minuto por IP y 5 envíos de correo por destinatario cada 15 minutos. Aplicar límites compartidos entre instancias, con claves temporales seudónimas. Devolver el mismo mensaje de acceso por correo para cuentas existentes y desconocidas.
+
+[Registrar](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) solo operación, resultado público, duración, cantidad de filas e ID de petición generado. Revisar también la telemetría del proveedor y errores del Worker. Excluir cuerpos, cabeceras, URLs con parámetros, emails, referencias, repositorios, tokens y excepciones crudas. La cola nunca acepta código, parches, secretos de Git, comentarios, trazas ni logs de CI. Indicar al equipo que los nombres de rama y repositorio son visibles para sus miembros.
+
+## Aceptación
+
+- **S1.** Usar dos equipos con los mismos IDs. Revocar entre lectura y escritura. Confirmar que no se modifican filas ni se entrega un recibo previo.
+- **S2.** Probar retorno ajeno, host engañoso, origen extraño y petición sin `Origin` de un cliente legítimo. Confirmar que la sesión web sola no sirve para MCP.
+- **S3.** Rechazar URLs con credenciales, rutas ambiguas, entradas fuera de esquema y nombres peligrosos. Mostrar nombres de cliente maliciosos como texto.
+- **S4.** Probar los límites exactos y un cuerpo fragmentado excesivo. Buscar valores señuelo de secretos y correos en respuestas de error, logs y tablas de cola. No deben aparecer.

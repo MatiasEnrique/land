@@ -1,6 +1,6 @@
 # Desarrollo local
 
-Para entender el flujo, leé el [contrato de Land](LAND.md). Para ubicar un cambio, consultá el [mapa de la arquitectura](ARCHITECTURE.md).
+Para entender el flujo, leé el [contrato de Land](LAND.md). El [plan de implementación](docs/implementation.md) indica qué especificación y pruebas corresponden a cada entrega. El [mapa de la arquitectura](ARCHITECTURE.md) muestra dónde va el código.
 
 Usá Node.js 24 LTS o 26 y pnpm 12. La versión exacta de pnpm figura en `package.json`.
 

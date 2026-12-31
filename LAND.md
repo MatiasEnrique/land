@@ -18,36 +18,40 @@ Land es un MCP open source para que varios autores compartan una cola de integra
 2. El integrador consulta los pendientes del equipo, opcionalmente filtrados por repositorio y rama destino. Elige qué reservar. Land admite varios integradores y una sola reserva vigente por intento.
 3. El integrador aplica el cambio localmente. Si Git encuentra un conflicto, lo devuelve al autor. Cuando el autor vuelve con la corrección, el integrador le da el próximo lugar libre sin interrumpir trabajos en curso.
 4. El equipo elige desde la web entre squash por implementación y conservar los commits. El integrador aplica esa preferencia y decide la concurrencia y los lotes. Recomendamos empezar con un integrador y hasta tres implementaciones en paralelo.
-5. Antes del push, el integrador informa el SHA del candidato final. Hasta que Land lo acepta, el autor puede cancelar. El integrador publica con sus credenciales y confirma el resultado.
+5. Antes del push, el integrador informa el SHA de la base y el del candidato final. Hasta que Land lo acepta, el autor puede cancelar. El integrador publica con sus credenciales y confirma el resultado.
 
-## Propuesta de diseño
+## Contrato de la primera versión
 
-Los nombres de las operaciones, los campos y las reglas de recuperación que siguen son una primera propuesta para revisar.
+Este documento resume las decisiones de producto. El [plan de implementación](docs/implementation.md) reúne las especificaciones detalladas, las pruebas de aceptación y los parámetros iniciales de ensayo.
 
 ### Web mínima
 
-| Pantalla            | Qué permite hacer                                                                                  |
-| ------------------- | -------------------------------------------------------------------------------------------------- |
-| Acceso e invitación | Entrar por enlace de correo, aceptar una invitación con el email verificado o crear un equipo.     |
-| Equipo              | Ver miembros, invitar, revocar acceso y elegir la política de commits.                             |
-| Conectar MCP        | Copiar el endpoint común. Al autorizar el cliente, confirmar el equipo y los permisos solicitados. |
+| Pantalla            | Qué permite hacer                                                                              |
+| ------------------- | ---------------------------------------------------------------------------------------------- |
+| Acceso e invitación | Entrar por enlace de correo, aceptar una invitación con el email verificado o crear un equipo. |
+| Equipo              | Ver miembros, invitar, revocar acceso y elegir la política de commits.                         |
+| Conectar MCP        | Copiar el endpoint común. Al autorizar el cliente, confirmar el equipo al que tendrá acceso.   |
 
-El administrador gestiona miembros y preferencias. Los miembros pueden encolar. Quien configure un integrador debe autorizar las operaciones de integración de forma explícita. Al conectar un cliente, [Better Auth permite asociar el consentimiento al equipo](https://better-auth.com/docs/plugins/oauth-provider/sign-in-flow) y [añadir esa referencia al token de acceso](https://better-auth.com/docs/plugins/oauth-provider/clients).
+La administración gestiona miembros y preferencias. Cualquier miembro vigente puede encolar, integrar y comunicar el resultado de un push sin un permiso adicional. El equipo decide quién ejecuta el integrador. La [autorización OAuth](docs/specs/auth.md) vincula cada conexión con un equipo. La primera versión debe funcionar con Claude Code, Codex CLI y Antigravity.
 
 ### Identidad
 
-La cola es una consulta por equipo, repositorio y destino. El equipo sale de la autorización MCP. El cliente identifica el repositorio por host y ruta, por ejemplo `github.com/CiberSA/ciber`. Convierte las formas SSH y HTTPS al mismo identificador y descarta cualquier credencial. El integrador usa remotos locales conocidos para acceder a los repositorios que atiende.
+La cola es una consulta por equipo, repositorio y destino. El equipo sale de la autorización MCP. El cliente identifica el repositorio por host y ruta, por ejemplo `github.com/equipo/proyecto`. Convierte las formas SSH y HTTPS al mismo identificador y descarta cualquier credencial. El integrador usa remotos locales conocidos para acceder a los repositorios que atiende.
 
 | Entidad        | Identidad                               | Datos principales                                                                       |
 | -------------- | --------------------------------------- | --------------------------------------------------------------------------------------- |
 | Implementación | ID generado por Land en el primer envío | Equipo, repositorio, destino, autor, fecha original                                     |
 | Intento        | ID propio vinculado a la implementación | Rama de origen, `source_sha` inmutable, estado, fecha de ingreso, reserva y vencimiento |
 
-Cada implementación tiene como máximo un intento activo. Una corrección de conflicto conserva el ID de implementación y crea un intento con el nuevo SHA. El intento anterior queda en el historial. Para agregar trabajo voluntariamente se cancela el envío y se crea uno nuevo, sin prioridad de reintento. Después de integrar, cualquier cambio posterior es otra implementación.
+Cada implementación tiene como máximo un intento activo. Una corrección de conflicto conserva el ID de implementación y crea un intento para la versión corregida. El intento anterior queda en el historial. Para agregar trabajo voluntariamente se cancela el envío y se crea uno nuevo, sin prioridad de reintento. Después de integrar, cualquier cambio posterior es otra implementación.
+
+Dos solicitudes con claves distintas para el mismo equipo, repositorio, destino y SHA activo o integrado comparten implementación e intento. La segunda devuelve `created:false` sin transferir la autoría. La deduplicación de integrados dura lo que se conserva el historial. Otra rama de destino admite el mismo SHA. Ver [identidad y correcciones](docs/specs/queue.md).
 
 ### Contrato MCP
 
-| Operación          | Quién      | Resultado                                                                                                             |
+La columna de uso identifica la función del cliente. Todos los miembros tienen las diez herramientas. El [contrato MCP](docs/specs/mcp.md) define los argumentos, resultados y errores.
+
+| Operación          | Uso        | Resultado                                                                                                             |
 | ------------------ | ---------- | --------------------------------------------------------------------------------------------------------------------- |
 | `submit`           | Autor      | Encola el SHA. Devuelve los ID de implementación e intento. Para resolver un conflicto se indica el intento devuelto. |
 | `list`, `status`   | Miembro    | Consulta la cola o el historial de una implementación dentro de su equipo.                                            |
@@ -55,8 +59,8 @@ Cada implementación tiene como máximo un intento activo. Una corrección de co
 | `claim`            | Integrador | Reserva un intento en `queued`. Devuelve el identificador de reserva, su vencimiento y la política de commits.        |
 | `renew`, `release` | Integrador | Renueva una reserva vigente o libera el intento para que otro lo tome.                                                |
 | `conflict`         | Integrador | Devuelve el intento al autor y libera el lugar.                                                                       |
-| `begin_publish`    | Integrador | Registra una publicación con uno o más intentos, sus reservas y el SHA final del push.                                |
-| `finish_publish`   | Integrador | Confirma por ID de publicación que Git aceptó o rechazó el push.                                                      |
+| `begin_publish`    | Integrador | Registra los intentos, sus reservas, el SHA de base y el SHA final del push.                                          |
+| `finish_publish`   | Integrador | Informa el resultado definitivo y su evidencia por ID de publicación.                                                 |
 
 Un reenvío por un problema de red debe recuperar el resultado original. Para eso, el cliente conserva una clave por solicitud de escritura. Un intento nuevo por conflicto usa otra clave.
 
@@ -71,22 +75,23 @@ Un reenvío por un problema de red debe recuperar el resultado original. Para es
 
 **Reserva.** Cada operación del integrador sobre un intento reservado debe demostrar que tiene la reserva actual y que sigue vigente. Si dos integradores lo eligen, solo uno puede pasar de `queued` a `claimed`.
 
-**Publicación.** Un lote reúne intentos del mismo equipo, repositorio y destino. El integrador genera un ID de publicación y comunica el `candidate_sha` que quedaría en la punta de la rama. Todos los intentos comparten esos dos valores y cada uno conserva su `source_sha`. Para publicar individualmente se usa la misma operación con un solo intento.
+**Publicación.** Un lote reúne de 1 a 100 intentos en el ensayo inicial. Todos comparten equipo, repositorio, destino, política y conexión titular de las reservas. El integrador genera un ID de publicación y comunica `base_sha` y `candidate_sha`. Cada intento conserva su `source_sha`. Para publicar individualmente se usa la misma operación con un solo intento.
 
 Por ejemplo, A y B están listas y C tiene un conflicto. El integrador devuelve C al autor y puede publicar A y B de inmediato. Con squash por implementación quedan dos commits y un solo push. Cuando vuelve C, mantiene su identidad, recibe un intento nuevo y obtiene el siguiente lugar libre.
 
 **Cancelación concurrente.** La transición a `publishing` debe comprobar todas las reservas y cambiar todos los estados en una operación indivisible. Si alguien canceló primero, se rechaza la solicitud completa. El integrador reconstruye el candidato sin el cambio cancelado. Si ganó la publicación, la cancelación se rechaza. Al diseñar la escritura en [D1](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch) hay que cubrir también la condición de que una actualización afecte cero filas.
 
-**Resultado incierto.** Una reserva vencida en `claimed` se puede reasignar. En `publishing`, el paso del tiempo por sí solo nunca autoriza otro push. El integrador actualiza su vista del remoto y comprueba si el [candidato pertenece al historial del destino](https://git-scm.com/docs/git-merge-base#Documentation/git-merge-base.txt---is-ancestor). Si está incluido, confirma el lote aunque la rama haya avanzado. Si Git rechazó definitivamente el push, libera el lote para preparar otro candidato. Si todavía hay duda, los demás intentos pueden seguir avanzando.
+**Resultado incierto.** El equipo se encarga de reiniciar el integrador. Cualquier miembro vigente puede [recuperar una publicación](docs/specs/queue.md) tras comprobar el remoto. Una reserva vencida en `claimed` se puede reasignar. En `publishing`, el paso del tiempo por sí solo nunca autoriza otro push. El integrador actualiza su vista del remoto y comprueba si el [candidato pertenece al historial del destino](https://git-scm.com/docs/git-merge-base#Documentation/git-merge-base.txt---is-ancestor). Si está incluido, confirma el lote aunque la rama haya avanzado. Si Git rechazó definitivamente el push, libera el lote para preparar otro candidato. Si todavía hay duda, los demás intentos pueden seguir avanzando.
 
 Una confirmación solo afecta al ID de publicación vigente. Ante un rechazo porque avanzó el destino, el integrador puede preparar un nuevo candidato con los mismos SHA de origen y solicitar otra publicación. Un mensaje tardío del intento de publicación anterior no modifica la nueva operación.
 
 Land coordina las autorizaciones de publicación. El integrador es responsable de respetarlas y de evitar sobrescribir cambios ajenos en Git.
 
-## Casos para validar antes de implementar
+## Casos de aceptación
 
 | Situación                                                                     | Resultado esperado                                                                                  |
 | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Dos autores encolan el mismo SHA en el mismo equipo, repositorio y destino    | Se conserva un solo intento y el primer autor mantiene el control.                                  |
 | Dos equipos encolan el mismo repositorio y SHA                                | Cada uno ve solo sus datos.                                                                         |
 | Se revoca la membresía con un cliente conectado                               | La siguiente operación pierde acceso al equipo.                                                     |
 | Un autor mueve la rama después de encolar                                     | Se conserva el SHA original. Si dejó de estar disponible, se avisa al autor.                        |
