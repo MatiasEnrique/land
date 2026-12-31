@@ -57,20 +57,21 @@ Primera opción de implementación para los tres clientes locales, registro din�
 
 Usar las versiones estables que se ensayen y registrar versión, transporte, registro, revisión MCP negociada y resultado. El SDK de pruebas sirve para automatizar el flujo. La compatibilidad de cada producto queda pendiente hasta probar su cliente real. Si una versión depende de otro modo de registro, documentar el fallo antes de cambiar la estrategia. El requisito es conectar los tres.
 
-### Resultados del ensayo local
+### Resultados
 
-Ensayo del 31 de diciembre de 2026 contra `wrangler dev` y D1 local, por HTTP en `localhost` y con el consentimiento aprobado en Chromium. Cada cliente usó una carpeta de configuración vacía.
+Ensayo del 31 de diciembre de 2026 contra `https://land.ciber.ar`, con el consentimiento aprobado en Chromium. Claude Code y Codex CLI usaron una carpeta de configuración vacía y ya habían pasado las mismas comprobaciones en local.
 
-| Comprobación                      | Claude Code 2.1.358                                    | Codex CLI 0.180.0                                      | Antigravity CLI 1.6.7 |
-| --------------------------------- | ------------------------------------------------------ | ------------------------------------------------------ | --------------------- |
-| Registro dinámico y retorno       | Sí, `http://localhost:<puerto>/callback`               | Sí, `http://127.0.0.1:<puerto>/callback`               | Sin probar            |
-| Conectar y descubrir herramientas | Sí, `claude mcp login` y `claude mcp list`             | Sí, `codex mcp login` y su servidor de aplicación      | Sin probar            |
-| `submit` y `status`               | Sí, desde una sesión con el token en la configuración  | Sí, con el cliente MCP de Codex, sin sesión del modelo | Sin probar            |
-| Renovar un token vencido          | Sí, con el vencimiento adelantado en su almacenamiento | Sí, con el mismo método                                | Sin probar            |
-| Denegación después de desconectar | Sí, vuelve a pedir autenticación                       | Sí, queda sin sesión                                   | Sin probar            |
+| Comprobación                      | Claude Code 2.1.358                                    | Codex CLI 0.180.0                                      | Antigravity CLI 1.6.7                                              |
+| --------------------------------- | ------------------------------------------------------ | ------------------------------------------------------ | ------------------------------------------------------------------ |
+| Registro dinámico y retorno       | Sí, `http://localhost:<puerto>/callback`               | Sí, `http://127.0.0.1:<puerto>/callback`               | **Parcial.** Land acepta el registro con el retorno de Antigravity |
+| Conectar y descubrir herramientas | Sí, `claude mcp login` y `claude mcp list`             | Sí, `codex mcp login` y su servidor de aplicación      | **Parcial.** Descubre las herramientas con un token puesto a mano  |
+| `submit` y `status`               | Sí, desde una sesión con el token en la configuración  | Sí, con el cliente MCP de Codex, sin sesión del modelo | Sí, y también `cancel`, desde una sesión con ese token             |
+| Renovar un token vencido          | Sí, con el vencimiento adelantado en su almacenamiento | Sí, con el mismo método                                | Sin probar                                                         |
+| Denegación después de desconectar | Sí, vuelve a pedir autenticación                       | Sí, queda sin sesión                                   | Sin probar                                                         |
 
 - `codex mcp add` ya inicia la autorización. `codex mcp login` sirve para repetirla.
-- Con una configuración vacía, Antigravity exige aceptar sus términos antes de conectar un servidor. Se comprobó que `agy mcp add land <url>` escribe `mcpServers.land.serverUrl`, el formato que muestra la web. **Falta conectar Antigravity y repetir los tres clientes contra un origen HTTPS.** Hasta entonces A4 sigue abierto.
+- `agy mcp add land <url>` escribe `mcpServers.land.serverUrl`, el formato que muestra la web.
+- **A4 sigue abierto por el ingreso OAuth de Antigravity.** Solo se inicia desde su interfaz interactiva, con `/mcp`, después de aceptar los términos de Google. Esa aceptación le corresponde a quien usa la cuenta.
 
 ## Aceptación
 

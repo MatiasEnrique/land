@@ -12,6 +12,7 @@ for (const path of ["/", "/sign-in", "/team", "/invite", "/connect"]) {
     const response = await request.get(path, { maxRedirects: 0 });
     expect(response.status()).toBe(200);
     expect(response.headers()).toMatchObject({
+      "cache-control": "public, max-age=0, must-revalidate, no-transform",
       "content-security-policy":
         "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       "referrer-policy": "no-referrer",
@@ -20,3 +21,17 @@ for (const path of ["/", "/sign-in", "/team", "/invite", "/connect"]) {
     });
   });
 }
+
+test("only the files whose name changes with their content are kept for a year", async ({
+  request,
+}) => {
+  const page = await (await request.get("/team")).text();
+  const files = page.match(/\/_astro\/[^"]+/g) ?? [];
+  expect(files).not.toEqual([]);
+  for (const file of files) {
+    const { "cache-control": cache } = (await request.get(file)).headers();
+    expect(cache).toBe("public, max-age=31536000, immutable");
+  }
+  const { "cache-control": icon } = (await request.get("/land.svg")).headers();
+  expect(icon).toBe("public, max-age=86400");
+});

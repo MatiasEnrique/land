@@ -17,7 +17,7 @@ Land se organiza como un monolito modular para un único Worker de Cloudflare. E
 | Las transiciones permitidas o la recuperación de publicaciones | [LAND.md](LAND.md) y [los modelos TLA+](specs/README.md)                                                              |
 | Las reglas de dependencias                                     | [oxlint.config.ts](oxlint.config.ts) y [sus pruebas](oxlint.config.test.ts)                                           |
 
-**Estado actual.** Todas las operaciones de la cola están [implementadas y probadas en local](docs/implementation.md). Para ver cómo se conectan las piezas, seguí una llamada a `claim`. `index.ts` valida el host, autentica la petición y compone las dependencias. `auth/actor.ts` resuelve la conexión y la membresía vigentes. `mcp.ts` valida los argumentos, invoca `queue/claim.ts` y traduce el resultado. La [prueba del integrador](apps/worker/test/integrator.test.ts) recorre el camino completo con OAuth, D1 local y un remoto Git temporal. El modelo de la cola se ejecuta en Node, fuera del Worker.
+**Estado actual.** Todas las operaciones de la cola están [implementadas y publicadas](docs/implementation.md). Para ver cómo se conectan las piezas, seguí una llamada a `claim`. `index.ts` valida el host, autentica la petición y compone las dependencias. `auth/actor.ts` resuelve la conexión y la membresía vigentes. `mcp.ts` valida los argumentos, invoca `queue/claim.ts` y traduce el resultado. La [prueba del integrador](apps/worker/test/integrator.test.ts) recorre el camino completo con OAuth, D1 local y un remoto Git temporal. El modelo de la cola se ejecuta en Node, fuera del Worker.
 
 ## Mapa del repositorio
 

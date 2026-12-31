@@ -2,7 +2,7 @@
 
 [Plan de implementación](../implementation.md) · [Autorización](auth.md) · [Transiciones](queue.md)
 
-Un endpoint `/mcp` mediante Streamable HTTP. Las diez herramientas se registran explícitamente en `apps/worker/src/mcp.ts`. El cliente descubre sus esquemas de entrada y salida mediante `tools/list`. El SDK se ocupa del transporte. Todas las llamadas a la cola llevan la autorización de [una conexión y un equipo](auth.md). `land_status` es el diagnóstico preexistente, fuera de las diez operaciones.
+Un endpoint `/mcp` mediante Streamable HTTP. Las diez herramientas se registran explícitamente en `apps/worker/src/mcp.ts`. El cliente descubre sus esquemas de entrada y salida mediante `tools/list`. El SDK se ocupa del transporte. Cada `POST` recibe una sola respuesta JSON y `GET` devuelve `405`, porque Land no envía mensajes por iniciativa propia. Todas las llamadas a la cola llevan la autorización de [una conexión y un equipo](auth.md). `land_status` es el diagnóstico preexistente, fuera de las diez operaciones.
 
 ## Formato de los mensajes
 

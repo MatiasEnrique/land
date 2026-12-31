@@ -4,17 +4,17 @@ Empezá por [el flujo de producto](../LAND.md), [el mapa del código](../ARCHITE
 
 ## Estado
 
-**Las entregas 0 a 4 y la web están implementadas y probadas en local. La entrega 5 está abierta.** Nada de esto se publicó todavía.
+**Todas las entregas están implementadas y publicadas en [land.ciber.ar](https://land.ciber.ar).** Queda abierto A4: falta probar el ingreso OAuth de Antigravity.
 
-| Entrega                        | Estado                                                                                                                                                                |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0 · Probar OAuth               | A1–A3, S2 y P2 pasan en local. Claude Code y Codex CLI se conectaron con sus clientes reales. [Falta Antigravity](specs/auth.md).                                     |
-| 1 · Identidad y equipo         | T1–T4 y S1 pasan contra los endpoints del Worker.                                                                                                                     |
-| 2 · Primer envío a la cola     | D1, D2, Q2, M3, M4 y S3 pasan con D1 local.                                                                                                                           |
-| 3 · Reserva y corrección       | Q1 y Q3 pasan con D1 local.                                                                                                                                           |
-| 4 · Publicación y recuperación | D3, D4, Q4–Q6, M1 y M2 pasan. La [prueba del integrador](../apps/worker/test/integrator.test.ts) usa un remoto Git temporal.                                          |
-| Web · Pantallas de cuenta      | W1–W4 pasan contra el Worker local en Chromium, a 360 y 1280 píxeles. Falta probar otros navegadores y lectores de pantalla.                                          |
-| 5 · Instalación de ensayo      | S4, P1 y P2 pasan en local. [P3 y P4 están a medias](specs/deployment.md). Faltan un origen HTTPS en Cloudflare, la entrega real de correo, Antigravity y mediciones. |
+| Entrega                        | Estado                                                                                                                                                                                         |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0 · Probar OAuth               | A1–A3, S2 y P2 pasan. Claude Code y Codex CLI se conectaron a producción con sus clientes reales. Antigravity usó la cola con un token puesto a mano. [Falta su ingreso OAuth](specs/auth.md). |
+| 1 · Identidad y equipo         | T1–T4 y S1 pasan contra los endpoints del Worker.                                                                                                                                              |
+| 2 · Primer envío a la cola     | D1, D2, Q2, M3, M4 y S3 pasan con D1 local.                                                                                                                                                    |
+| 3 · Reserva y corrección       | Q1 y Q3 pasan con D1 local.                                                                                                                                                                    |
+| 4 · Publicación y recuperación | D3, D4, Q4–Q6, M1 y M2 pasan. La [prueba del integrador](../apps/worker/test/integrator.test.ts) usa un remoto Git temporal.                                                                   |
+| Web · Pantallas de cuenta      | W1–W4 pasan contra el Worker local en Chromium, a 360 y 1280 píxeles. Las páginas publicadas cargan sin errores. Falta probar otros navegadores y lectores de pantalla.                        |
+| 5 · Instalación de ensayo      | S4 y P1–P3 pasan. [P4 está completo salvo Antigravity](specs/deployment.md). El correo, el acceso, la cola y la revocación se probaron en producción.                                          |
 
 ## Qué está decidido
 

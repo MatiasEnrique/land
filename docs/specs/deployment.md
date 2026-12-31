@@ -8,9 +8,15 @@ Un despliegue de Land reúne Astro estático, el Worker y una base D1. Todos los
 
 [Wrangler](../../apps/worker/wrangler.jsonc) usa `land-local` y D1 local por defecto. El entorno `production` publica el Worker `land` en [land.ciber.ar](https://land.ciber.ar) y conecta `DB` a la D1 llamada `land` de esa cuenta. El [dominio personalizado](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) gestiona DNS y TLS. Las URLs de `workers.dev` y de versiones están desactivadas.
 
-El Worker publicado hoy en ese dominio es anterior a la cola. Sirve la portada y [el estado HTTP](https://land.ciber.ar/health), sin identidad, cola ni migraciones. **La versión de este repositorio está probada en local y todavía no se publicó.**
+Esta versión está publicada desde el 31 de diciembre de 2026, con las migraciones `0001` y `0002` aplicadas. Un cambio de esquema necesita una migración nueva. El correo sale de `noreply.ciber.ar`.
 
 Para otra instalación, cambiar el nombre del Worker, el dominio, `LAND_ORIGIN` y el nombre de D1 en `env.production` antes de publicar. Comprobar la cuenta con `pnpm --filter @land/worker exec wrangler whoami`. Crear la base una sola vez con `pnpm --filter @land/worker exec wrangler d1 create <nombre> --no-update-config`. Wrangler resuelve el binding por nombre dentro de la cuenta.
+
+### Ubicación
+
+Cada petición hace varios viajes a D1. `placement.region` ejecuta el Worker cerca de la base y [reduce a la mitad](#latencia) las rutas con más consultas. Para otra instalación, ver la región de la base con `pnpm --filter @land/worker exec wrangler d1 info DB --env production` y elegir una [región cercana](https://developers.cloudflare.com/workers/configuration/placement/). Los estáticos se siguen sirviendo cerca del usuario.
+
+`_headers` envía las páginas con `no-transform` para que Cloudflare no les agregue su script de analítica, que la política de seguridad bloquea. A cambio, el HTML viaja sin comprimir. La página más pesada ocupa 12 KB.
 
 ### Plan de Cloudflare
 
@@ -28,7 +34,7 @@ Todos los comandos se ejecutan desde la raíz. Los del segundo y el tercer bloqu
    pnpm --filter @land/worker exec wrangler deploy --env production --dry-run
    ```
 
-2. Cargar los secretos y aplicar las migraciones. `BETTER_AUTH_SECRET` necesita al menos 32 caracteres aleatorios, por ejemplo de `openssl rand -base64 32`. El dominio de `MAIL_FROM` debe estar verificado en Resend. Wrangler pide cada valor sin mostrarlo.
+2. Cargar los secretos y aplicar las migraciones. `BETTER_AUTH_SECRET` necesita al menos 32 caracteres aleatorios, por ejemplo de `openssl rand -base64 32`. El dominio de `MAIL_FROM` debe estar verificado en Resend. Usar una clave de Resend que solo permita enviar desde ese dominio. Wrangler pide cada valor sin mostrarlo.
 
    ```sh
    pnpm --filter @land/worker exec wrangler secret put BETTER_AUTH_SECRET --env production
@@ -97,18 +103,32 @@ Los mensajes de las excepciones nunca se registran, porque pueden contener datos
 
 ## Incidentes
 
-Ante una regresión, [volver a la versión compatible del Worker](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) y conservar D1. Una reversión del Worker no deshace pushes. El Worker anterior a la cola conserva las publicaciones pendientes y no puede resolverlas: antes de volver a esa versión, detener los integradores, y al regresar, empezar por la [recuperación](queue.md) de cada equipo. Ante pérdida de datos, suspender escrituras e integradores antes de [recuperar D1](https://developers.cloudflare.com/d1/reference/time-travel/). Revisar las bajas y autorizaciones posteriores al punto recuperado. Cada equipo contrasta sus candidatos con Git y evita repetir pushes que ya entraron. Reanudar tras reconciliar la cola y los accesos. Una máquina de integración apagada se recupera con el [procedimiento del equipo](queue.md), sin restaurar la base.
+Ante una regresión, [volver a la versión compatible del Worker](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) y conservar D1. Una reversión del Worker no deshace pushes. Una versión que conoce la cola puede resolver las publicaciones pendientes. El Worker anterior a la cola las conserva y no puede resolverlas: antes de volver a esa versión, detener los integradores, y al regresar, empezar por la [recuperación](queue.md) de cada equipo. Ante pérdida de datos, suspender escrituras e integradores antes de [recuperar D1](https://developers.cloudflare.com/d1/reference/time-travel/). Revisar las bajas y autorizaciones posteriores al punto recuperado. Cada equipo contrasta sus candidatos con Git y evita repetir pushes que ya entraron. Reanudar tras reconciliar la cola y los accesos. Una máquina de integración apagada se recupera con el [procedimiento del equipo](queue.md), sin restaurar la base.
 
-## Resultados del ensayo local
+## Resultados
 
-Ensayo del 31 de diciembre de 2026, sin tocar ninguna instalación remota.
+Ensayos del 31 de diciembre de 2026. Los datos de prueba de producción se borraron al terminar.
 
-| Caso | Qué se comprobó                                                                                                                                                                                                                                                             | Qué falta                                                                    |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| P1   | Copia nueva del repositorio, `HOME` vacío, sin cuenta, secretos ni correo. Pasan la instalación y `pnpm check`. Wrangler avisa que falta `BETTER_AUTH_SECRET` y sigue.                                                                                                      | Una máquina sin la caché de pnpm.                                            |
-| P2   | Los flujos de conexión, invitación y cambio de equipo pasan en `localhost:4321` con el proxy de Astro, y todos los recorridos web en el Worker con los estáticos compilados. Una ruta inexistente de la API devuelve JSON `404`.                                            | HTTPS, cookies `Secure` y cabeceras en Cloudflare.                           |
-| P3   | **Parcial.** Con una publicación pendiente, volver al Worker anterior conserva las filas de la cola. Al regresar a esta versión se resuelve una vez y el resultado opuesto devuelve `publication_closed`. Las migraciones se aplicaron con el Worker anterior en ejecución. | Repetirlo entre dos versiones que conozcan la cola. Esta es la primera.      |
-| P4   | [Dos de los tres clientes](auth.md) y la recuperación con un [remoto Git temporal](queue.md).                                                                                                                                                                               | Una instalación aislada en Cloudflare, entrega real de Resend y Antigravity. |
+| Caso | Qué se comprobó                                                                                                                                                                                                                                                                                                                                               | Qué falta                                   |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| P1   | Copia nueva del repositorio, `HOME` vacío, sin cuenta, secretos ni correo. Pasan la instalación y `pnpm check`. Wrangler avisa que falta `BETTER_AUTH_SECRET` y sigue.                                                                                                                                                                                        | Una máquina sin la caché de pnpm.           |
+| P2   | Los flujos de conexión, invitación y cambio de equipo pasan en `localhost:4321` con el proxy de Astro, y todos los recorridos web en el Worker con los estáticos compilados. En producción, HTTP redirige a HTTPS, las cookies llevan `Secure` y `HttpOnly`, las cabeceras de seguridad están presentes y una ruta inexistente de la API devuelve JSON `404`. | Nada.                                       |
+| P3   | En local, con dos versiones que conocen la cola y la misma base. Una publicación abierta en cada versión sobrevive a actualizar y a volver atrás, igual que la sesión y las conexiones. La versión anterior las resuelve una vez y el resultado opuesto devuelve `publication_closed`.                                                                        | Nada.                                       |
+| P4   | Alta en producción con migraciones, secretos y entrega real de Resend a sus direcciones de prueba. Dos personas entraron por correo, se invitaron, conectaron clientes y completaron un ciclo de cola con reservas y publicaciones simultáneas. Claude Code y Codex CLI pasan completos. La recuperación usa un [remoto Git temporal](queue.md).              | [El ingreso OAuth de Antigravity](auth.md). |
+
+No hay un entorno de ensayo separado. El alta se probó en producción antes de que tuviera usuarios.
+
+### Latencia
+
+Mediana en milisegundos desde Argentina, contra producción. La base está en el este de Estados Unidos.
+
+| Petición                           | Worker cerca del usuario | Worker cerca de D1 |
+| ---------------------------------- | ------------------------ | ------------------ |
+| `tools/list`                       | 182                      | 272                |
+| `list`                             | 316                      | 307                |
+| `submit`                           | 337                      | 305                |
+| `GET /api/connections`             | 448                      | 351                |
+| Equipo con miembros e invitaciones | 1437                     | 669                |
 
 ## Aceptación
 

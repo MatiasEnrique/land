@@ -5,7 +5,7 @@ import { z } from "zod";
 import worker from "../src/index";
 import { createTeamAs, invite, openBrowser, ORIGIN, readMail, signIn } from "./browser";
 import type { Browser } from "./browser";
-import { connectMcp } from "./mcp-client";
+import { connectMcp, revisions } from "./mcp-client";
 import {
   connectTeam,
   createClient,
@@ -341,6 +341,23 @@ it("answers MCP with one JSON body and never opens a stream", async () => {
   expect((await response.json<{ result: { tools: Array<unknown> } }>()).result.tools).toHaveLength(
     11,
   );
+  for (const revision of revisions) {
+    const formats: Array<string | null> = [];
+    const client = await connectMcp(
+      async (url, init) => {
+        const answer = await exports.default.fetch(url, init);
+        // Notifications have no answer.
+        if (init?.method === "POST" && answer.status === 200) {
+          formats.push(answer.headers.get("Content-Type"));
+        }
+        return answer;
+      },
+      { token, revision },
+    );
+    await client.callTool({ name: "list", arguments: {} });
+    await client.close();
+    expect([revision, ...new Set(formats)]).toEqual([revision, "application/json"]);
+  }
   for (const method of ["GET", "DELETE"]) {
     for (const version of ["2025-06-18", "2026-07-28"]) {
       const stream = await send("/mcp", {
