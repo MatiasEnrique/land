@@ -1,0 +1,19 @@
+<section data-view="loading">
+  <p class="loading" role="status">
+    Cargando…
+  </p>
+</section>
+<section data-view="problem" hidden>
+  <h1 tabindex="-1">No pudimos abrir esta página</h1>
+  <p data-problem></p>
+  <button type="button" data-retry>
+    Reintentar
+  </button>
+</section>
+<section data-view="expired" hidden>
+  <h1 tabindex="-1">Tu sesión venció</h1>
+  <p>Entrá de nuevo con tu correo y seguí desde acá.</p>
+  <a class="button" href="/sign-in" data-sign-in>
+    Entrar
+  </a>
+</section>

@@ -1,0 +1,29 @@
+<div class="identity" data-identity hidden>
+  <p>
+    Entraste como <strong data-account-email data-private></strong>.
+  </p>
+  <button class="quiet" type="button" data-sign-out>
+    Cambiar de cuenta
+  </button>
+</div>
+
+<style>
+  .identity {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 0.75rem;
+    margin-top: 3rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--rule);
+  }
+  p {
+    margin: 0;
+  }
+  strong {
+    color: var(--ink);
+  }
+  button {
+    margin-left: -0.75rem;
+  }
+</style>

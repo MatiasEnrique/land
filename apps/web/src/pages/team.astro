@@ -1,0 +1,271 @@
+---
+import ConfirmDialog from "../components/ConfirmDialog.astro";
+import JoinTeam from "../components/JoinTeam.astro";
+import PageStates from "../components/PageStates.astro";
+import PolicyText from "../components/PolicyText.astro";
+import AccountLayout from "../layouts/AccountLayout.astro";
+
+const policies = ["squash", "preserve"] as const;
+---
+
+<AccountLayout
+  title="Equipo"
+  description="Administrá los miembros y la política de commits de tu equipo."
+  current="team"
+>
+  <PageStates />
+
+  <section data-view="create" hidden>
+    <h1 tabindex="-1">Creá tu equipo</h1>
+    <p>
+      Un equipo comparte una cola de integración. Después invitás a los demás y conectás los
+      clientes MCP.
+    </p>
+    <JoinTeam />
+  </section>
+
+  <section data-view="choose" hidden>
+    <h1 tabindex="-1">Elegí un equipo</h1>
+    <ul class="rows choices" data-choices data-private></ul>
+  </section>
+
+  <section data-view="team" hidden>
+    <div class="heading">
+      <h1 tabindex="-1" data-team-name data-private></h1>
+      <div class="field" data-switcher hidden>
+        <label for="team">Cambiar de equipo</label>
+        <select id="team" data-private></select>
+      </div>
+    </div>
+    <p>Todos los miembros ven los nombres de los repositorios y las ramas de la cola.</p>
+    <div class="detail" data-detail data-private></div>
+    <button class="quiet another" type="button" data-create-another>
+      Crear otro equipo
+    </button>
+  </section>
+
+  <template data-template="choice">
+    <li>
+      <button class="choice" type="button">
+        <bdi></bdi>
+        <span aria-hidden="true">→</span>
+      </button>
+    </li>
+  </template>
+
+  <template data-template="team-loading">
+    <p class="loading" role="status">
+      Cargando el equipo…
+    </p>
+  </template>
+
+  <template data-template="team-problem">
+    <div role="alert">
+      <p data-reason></p>
+      <button type="button" data-retry-team>
+        Reintentar
+      </button>
+    </div>
+  </template>
+
+  <template data-template="team">
+    <div>
+      <section class="subject" aria-labelledby="members-title">
+        <div>
+          <h2 id="members-title" tabindex="-1">
+            Miembros
+          </h2>
+          <p>Cualquier miembro puede encolar cambios e integrarlos.</p>
+        </div>
+        <div>
+          <ul class="rows" data-members></ul>
+          <p class="message" data-members-message aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section class="subject" aria-labelledby="invitations-title" data-administration>
+        <div>
+          <h2 id="invitations-title" tabindex="-1">
+            Invitaciones
+          </h2>
+          <p>La persona recibe un enlace por correo y entra con esa misma dirección.</p>
+        </div>
+        <div>
+          <form novalidate data-invite>
+            <fieldset>
+              <label for="invite-email">Correo</label>
+              <div class="inline">
+                <input
+                  id="invite-email"
+                  name="email"
+                  type="email"
+                  autocomplete="off"
+                  required
+                  maxlength="254"
+                  aria-describedby="invite-message"
+                />
+                <button type="submit">Invitar</button>
+              </div>
+            </fieldset>
+            <p id="invite-message" class="message" data-message aria-live="polite"></p>
+          </form>
+          <h3>Pendientes</h3>
+          <p data-no-invitations>No hay invitaciones pendientes.</p>
+          <ul class="rows" data-invitations></ul>
+        </div>
+      </section>
+
+      <section class="subject" aria-labelledby="policy-title">
+        <div>
+          <h2 id="policy-title">Política de commits</h2>
+          <p>
+            Define cómo quedan los commits al integrar. Un cambio se aplica a las reservas nuevas.
+            Las vigentes conservan la política que tenían.
+          </p>
+        </div>
+        <div>
+          <form novalidate data-policy-form>
+            <fieldset>
+              <legend class="screen-reader">Política de commits</legend>
+              {policies.map((policy) => (
+                <label class="option">
+                  <input type="radio" name="policy" value={policy} />
+                  <PolicyText policy={policy} />
+                </label>
+              ))}
+              <div class="actions">
+                <button type="submit">Guardar política</button>
+              </div>
+            </fieldset>
+            <p class="message" data-message aria-live="polite"></p>
+          </form>
+          <div data-policy-text>
+            {policies.map((policy) => (
+              <div data-policy={policy}>
+                <PolicyText policy={policy} />
+              </div>
+            ))}
+            <p class="who">Solo la administración del equipo puede cambiarla.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </template>
+
+  <template data-template="member">
+    <li>
+      <div>
+        <strong data-email></strong>
+        <p>
+          <span data-role></span>
+          <span data-note></span>
+        </p>
+      </div>
+      <button class="quiet danger" type="button" data-remove>
+        Retirar
+      </button>
+    </li>
+  </template>
+
+  <template data-template="invitation">
+    <li>
+      <div>
+        <strong data-email></strong>
+        <p>
+          Vence el <span data-expires-at></span>
+        </p>
+      </div>
+      <button class="quiet danger" type="button" data-revoke>
+        Revocar
+      </button>
+    </li>
+  </template>
+
+  <ConfirmDialog />
+</AccountLayout>
+
+<script>
+  import "../scripts/team";
+</script>
+
+<style>
+  .heading {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: 1rem 3rem;
+    margin-bottom: 1rem;
+  }
+  .heading h1 {
+    margin: 0;
+  }
+  .heading .field {
+    flex: 0 1 17rem;
+  }
+  .detail {
+    min-height: 24rem;
+    margin-top: 2.25rem;
+  }
+  .choices {
+    max-width: 36rem;
+    margin-top: 2rem;
+    border-top: 1px solid var(--rule);
+  }
+  .choices > li {
+    padding: 0;
+  }
+  .choice {
+    flex: 1;
+    justify-content: space-between;
+    gap: 1rem;
+    margin: 0;
+    padding: 1.1rem 0.75rem;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--ink);
+    font-size: 1.15rem;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .choice:hover {
+    background: #e9efe6;
+  }
+  .choice bdi {
+    min-width: 0;
+  }
+  h3 {
+    margin: 2rem 0 0.75rem;
+    font-size: 1rem;
+  }
+  .inline {
+    display: flex;
+    gap: 0.75rem;
+    max-width: 34rem;
+    margin-top: 0.45rem;
+  }
+  .inline input {
+    flex: 1;
+    min-width: 0;
+  }
+  .who {
+    margin: 1rem 0 0;
+    font-size: 0.95rem;
+  }
+  .another {
+    margin: 1rem 0 0 -0.75rem;
+  }
+  @media (max-width: 46rem) {
+    .heading {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .heading .field {
+      flex: none;
+      max-width: none;
+    }
+    .inline {
+      flex-direction: column;
+    }
+  }
+</style>

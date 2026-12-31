@@ -1,0 +1,103 @@
+---
+import ClientSetup from "../components/ClientSetup.astro";
+import ConfirmDialog from "../components/ConfirmDialog.astro";
+import Consent from "../components/Consent.astro";
+import CopyBlock from "../components/CopyBlock.astro";
+import PageStates from "../components/PageStates.astro";
+import AccountLayout from "../layouts/AccountLayout.astro";
+---
+
+<AccountLayout
+  title="Conectar"
+  description="Conectá Claude Code, Codex CLI o Antigravity a la cola de tu equipo."
+  current="connect"
+>
+  <PageStates />
+
+  <section data-view="setup" hidden>
+    <h1 tabindex="-1">Conectá tu cliente MCP</h1>
+    <p>
+      La dirección es la misma para todos tus equipos. Elegís el equipo cuando autorizás cada
+      cliente.
+    </p>
+    <CopyBlock name="la URL del MCP" text="$URL" />
+    <p class="screen-reader" role="status" data-copy-status></p>
+
+    <section class="subject first" aria-labelledby="clients-title">
+      <div>
+        <h2 id="clients-title">Elegí tu cliente</h2>
+        <p>Al conectar tu cuenta se abre el navegador para autorizar el cliente.</p>
+      </div>
+      <ClientSetup />
+    </section>
+
+    <section class="subject" aria-labelledby="connections-title">
+      <div>
+        <h2 id="connections-title" tabindex="-1">
+          Tus conexiones
+        </h2>
+        <p>Cada una usa el equipo que elegiste al autorizarla.</p>
+      </div>
+      <div>
+        <p class="loading" role="status" data-connections-loading>
+          Cargando tus conexiones…
+        </p>
+        <p data-no-connections hidden>
+          Todavía no conectaste ningún cliente.
+        </p>
+        <ul class="rows" data-connections data-private></ul>
+        <p class="message" data-connections-message aria-live="polite"></p>
+        <div class="actions" data-connections-retry hidden>
+          <button class="secondary" type="button">
+            Reintentar
+          </button>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section data-view="consent" hidden>
+    <Consent />
+  </section>
+
+  <section data-view="stale" hidden>
+    <h1 tabindex="-1">Esta solicitud ya no sirve</h1>
+    <p>Venció o no es válida. Volvé a iniciar la conexión desde tu cliente MCP.</p>
+    <a class="button" href="/connect">
+      Ver cómo conectar
+    </a>
+  </section>
+
+  <section data-view="leaving" hidden>
+    <h1 tabindex="-1">Volviendo a tu cliente…</h1>
+    <p>Si la página no cambia, seguí desde tu cliente MCP.</p>
+  </section>
+
+  <template data-template="connection">
+    <li>
+      <div>
+        <strong>
+          <bdi data-client></bdi>
+        </strong>
+        <p>
+          <bdi data-team></bdi> · Desde el <span data-created-at></span>
+        </p>
+      </div>
+      <button class="quiet danger" type="button" data-disconnect>
+        Desconectar
+      </button>
+    </li>
+  </template>
+
+  <ConfirmDialog />
+</AccountLayout>
+
+<script>
+  import "../scripts/connect";
+</script>
+
+<style>
+  .first {
+    margin-top: 2.75rem;
+  }
+</style>

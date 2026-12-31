@@ -1,0 +1,110 @@
+---
+import Identity from "./Identity.astro";
+import JoinTeam from "./JoinTeam.astro";
+---
+
+<h1 tabindex="-1">Autorizá la conexión</h1>
+<p>Un cliente MCP quiere usar tu cuenta de Land.</p>
+<dl>
+  <div>
+    <dt>Cliente</dt>
+    <dd>
+      <bdi data-client-name></bdi>
+      <small>El nombre lo informa el cliente. Land no lo verifica.</small>
+    </dd>
+  </div>
+  <div>
+    <dt>Vuelve a</dt>
+    <dd>
+      <code data-return-to></code>
+    </dd>
+  </div>
+  <div>
+    <dt>Permite</dt>
+    <dd>Encolar cambios e integrarlos en la cola del equipo.</dd>
+  </div>
+  <div data-only-team>
+    <dt>Equipo</dt>
+    <dd>
+      <bdi data-only-team-name data-private></bdi>
+    </dd>
+  </div>
+</dl>
+
+<fieldset class="consent">
+  <div data-join-first>
+    <h2>Para conectarlo necesitás un equipo</h2>
+    <JoinTeam />
+  </div>
+  <form id="consent" novalidate>
+    <div role="radiogroup" aria-labelledby="teams-label" data-team-choice>
+      <h2 id="teams-label">¿Qué equipo va a usar?</h2>
+      <div data-team-options data-private></div>
+    </div>
+    <p class="binding">La conexión queda en ese equipo aunque después abras otro en la web.</p>
+  </form>
+  <p class="message" data-message aria-live="polite"></p>
+  <div class="actions">
+    <button type="submit" form="consent" data-authorize>
+      Autorizar
+    </button>
+    <button class="secondary" type="button" data-cancel-authorization>
+      Cancelar la conexión
+    </button>
+  </div>
+</fieldset>
+<Identity />
+
+<template data-template="team-option">
+  <label class="option">
+    <input type="radio" name="team" />
+    <bdi></bdi>
+  </label>
+</template>
+
+<style>
+  dl {
+    max-width: 40rem;
+    margin: 2rem 0;
+    border-top: 1px solid var(--rule);
+  }
+  dl > div {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr);
+    gap: 0.2rem 1.5rem;
+    align-items: baseline;
+    padding-block: 0.9rem;
+    border-bottom: 1px solid var(--rule);
+  }
+  dt {
+    color: var(--muted);
+  }
+  dd {
+    margin: 0;
+    line-height: 1.45;
+  }
+  dd bdi {
+    font-weight: 600;
+  }
+  dd code {
+    font:
+      0.95rem ui-monospace,
+      monospace;
+  }
+  small {
+    display: block;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  .consent {
+    max-width: 40rem;
+  }
+  .binding {
+    margin-top: 1.25rem;
+  }
+  @media (max-width: 30rem) {
+    dl > div {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

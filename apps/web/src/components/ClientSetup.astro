@@ -1,0 +1,111 @@
+---
+import CopyBlock from "./CopyBlock.astro";
+
+const antigravity = `{
+  "mcpServers": {
+    "land": {
+      "serverUrl": "$URL"
+    }
+  }
+}`;
+---
+
+<div data-tabs>
+  <div class="tabs" role="tablist" aria-label="Cliente MCP">
+    <button
+      id="tab-claude"
+      type="button"
+      role="tab"
+      aria-controls="panel-claude"
+      aria-selected="true"
+    >
+      Claude Code
+    </button>
+    <button
+      id="tab-codex"
+      type="button"
+      role="tab"
+      aria-controls="panel-codex"
+      aria-selected="false"
+      tabindex="-1"
+    >
+      Codex CLI
+    </button>
+    <button
+      id="tab-antigravity"
+      type="button"
+      role="tab"
+      aria-controls="panel-antigravity"
+      aria-selected="false"
+      tabindex="-1"
+    >
+      Antigravity
+    </button>
+  </div>
+  <div id="panel-claude" role="tabpanel" aria-labelledby="tab-claude">
+    <p>Agregá el servidor:</p>
+    <CopyBlock
+      name="el comando que agrega Land a Claude Code"
+      text="claude mcp add --transport http land $URL"
+    />
+    <p>Conectá tu cuenta:</p>
+    <CopyBlock name="el comando que conecta Claude Code" text="claude mcp login land" />
+    <p>
+      También podés conectarla con <code>/mcp</code> dentro de Claude Code.
+    </p>
+  </div>
+  <div id="panel-codex" role="tabpanel" aria-labelledby="tab-codex" hidden>
+    <p>Agregá el servidor:</p>
+    <CopyBlock name="el comando que agrega Land a Codex CLI" text="codex mcp add land --url $URL" />
+    <p>Codex abre el navegador al agregarlo. Para volver a conectar tu cuenta:</p>
+    <CopyBlock name="el comando que conecta Codex CLI" text="codex mcp login land" />
+  </div>
+  <div id="panel-antigravity" role="tabpanel" aria-labelledby="tab-antigravity" hidden>
+    <p>Agregá el servidor desde la terminal:</p>
+    <CopyBlock name="el comando que agrega Land a Antigravity" text="agy mcp add land $URL" />
+    <p>O escribilo en la configuración de MCP de la aplicación:</p>
+    <CopyBlock name="la configuración de Antigravity" text={antigravity} />
+    <p>Después conectá el servidor desde Antigravity.</p>
+  </div>
+</div>
+
+<style>
+  .tabs {
+    display: flex;
+    gap: 1.5rem;
+    margin-bottom: 1.25rem;
+    border-bottom: 1px solid var(--rule);
+  }
+  .tabs button {
+    min-height: 2.75rem;
+    margin-bottom: -1px;
+    padding: 0.4rem 0;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    border-radius: 0;
+    background: transparent;
+    color: var(--muted);
+  }
+  .tabs button:hover {
+    color: var(--ink);
+  }
+  .tabs button[aria-selected="true"] {
+    border-color: var(--ink);
+    color: var(--ink);
+  }
+  p {
+    margin: 1.1rem 0 0;
+  }
+  p code {
+    color: var(--ink);
+    font:
+      0.95em ui-monospace,
+      monospace;
+  }
+  @media (max-width: 46rem) {
+    .tabs {
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+  }
+</style>

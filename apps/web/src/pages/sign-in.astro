@@ -1,0 +1,99 @@
+---
+import QueueIllustration from "../components/QueueIllustration.astro";
+import AccountLayout from "../layouts/AccountLayout.astro";
+---
+
+<AccountLayout title="Entrar" description="Entrá a Land con un enlace que te enviamos por correo.">
+  <div class="columns">
+    <div>
+      <section data-view="form">
+        <h1 tabindex="-1">Entrá con tu correo</h1>
+        <p data-purpose="team">
+          Te enviamos un enlace para entrar. Si es tu primera vez, la cuenta se crea sola.
+        </p>
+        <p data-purpose="invite" hidden>
+          Usá el correo que recibió la invitación. Te enviamos un enlace para entrar y aceptarla.
+        </p>
+        <p data-purpose="connect" hidden>
+          Te enviamos un enlace para entrar. Después elegís el equipo que va a usar tu cliente MCP.
+        </p>
+        <form novalidate>
+          <fieldset>
+            <div class="field">
+              <label for="email">Correo</label>
+              <input
+                id="email"
+                name="email"
+                type="email"
+                autocomplete="email"
+                required
+                maxlength="254"
+                aria-describedby="email-message"
+              />
+            </div>
+            <p id="email-message" class="message" data-message aria-live="polite"></p>
+            <div class="actions">
+              <button type="submit" disabled>
+                Enviar enlace
+              </button>
+            </div>
+          </fieldset>
+        </form>
+      </section>
+      <section data-view="sent" hidden>
+        <h1 tabindex="-1">Revisá tu correo</h1>
+        <p>
+          Enviamos un enlace a <strong data-sent-to></strong>. Abrilo en este navegador para entrar.
+          Sirve una sola vez.
+        </p>
+        <p>¿No llegó? Buscalo en el correo no deseado o pedí otro.</p>
+        <div class="actions">
+          <button type="button" data-resend>
+            Enviar otro enlace
+          </button>
+          <button class="secondary" type="button" data-change-email>
+            Usar otro correo
+          </button>
+        </div>
+        <p class="message" data-message aria-live="polite"></p>
+      </section>
+      <section data-view="signed-in" hidden>
+        <h1 tabindex="-1">Ese enlace ya no sirve</h1>
+        <p>Venció o ya se usó. Tu sesión sigue abierta, así que podés continuar.</p>
+        <a class="button" href="/team" data-continue>
+          Continuar
+        </a>
+      </section>
+    </div>
+    <QueueIllustration />
+  </div>
+</AccountLayout>
+
+<script>
+  import "../scripts/sign-in";
+</script>
+
+<style>
+  .columns {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 3rem;
+  }
+  .columns > div {
+    flex: 1;
+    max-width: 30rem;
+    min-height: 23rem;
+  }
+  form {
+    margin-top: 1.75rem;
+  }
+  strong {
+    color: var(--ink);
+  }
+  @media (max-width: 46rem) {
+    .columns > :global(svg) {
+      display: none;
+    }
+  }
+</style>

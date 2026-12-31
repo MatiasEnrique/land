@@ -2,9 +2,10 @@
 interface Props {
   title: string;
   description: string;
+  class?: string;
 }
 
-const { title, description } = Astro.props;
+const { title, description, class: className } = Astro.props;
 ---
 
 <!doctype html>
@@ -16,7 +17,7 @@ const { title, description } = Astro.props;
     <meta name="description" content={description} />
     <link rel="icon" href="/land.svg" />
   </head>
-  <body>
+  <body class={className}>
     <slot />
   </body>
 </html>

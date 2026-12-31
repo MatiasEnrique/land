@@ -1,0 +1,46 @@
+<div class="invitation" data-received-invitation hidden>
+  <h2>
+    Tenés una invitación a <bdi data-invitation-team data-private></bdi>
+  </h2>
+  <button type="button" data-accept-received>
+    Aceptar invitación
+  </button>
+  <p class="message" data-message aria-live="polite"></p>
+</div>
+<form novalidate data-create-team>
+  <fieldset>
+    <div class="field">
+      <label for="team-name">Nombre del equipo</label>
+      <input
+        id="team-name"
+        name="name"
+        type="text"
+        autocomplete="off"
+        required
+        maxlength="80"
+        aria-describedby="team-name-message"
+      />
+    </div>
+    <p id="team-name-message" class="message" data-message aria-live="polite"></p>
+    <div class="actions">
+      <button type="submit">Crear equipo</button>
+      <button class="secondary" type="button" data-cancel-creation hidden>
+        Volver
+      </button>
+    </div>
+  </fieldset>
+</form>
+
+<style>
+  .invitation {
+    max-width: 30rem;
+    margin: 2rem 0;
+    padding: 1.25rem 1.4rem;
+    border: 1px solid var(--rule);
+    border-radius: 0.8rem;
+    background: white;
+  }
+  form {
+    margin-top: 1.75rem;
+  }
+</style>

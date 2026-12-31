@@ -1,0 +1,59 @@
+---
+import Identity from "../components/Identity.astro";
+import PageStates from "../components/PageStates.astro";
+import AccountLayout from "../layouts/AccountLayout.astro";
+---
+
+<AccountLayout title="Invitación" description="Aceptá o rechazá la invitación a un equipo de Land.">
+  <PageStates />
+  <section data-view="invitation" hidden>
+    <h1 tabindex="-1">
+      Te invitaron a <bdi data-team-name data-private></bdi>
+    </h1>
+    <p>
+      La invitación es para <strong data-recipient data-private></strong>. Vence el{" "}
+      <span data-expires-at></span>.
+    </p>
+    <p>
+      Los miembros comparten la cola de integración y ven los nombres de sus repositorios y ramas.
+    </p>
+    <fieldset>
+      <legend class="screen-reader">Responder la invitación</legend>
+      <div class="actions">
+        <button type="button" data-accept-invitation>
+          Aceptar
+        </button>
+        <button class="secondary" type="button" data-reject-invitation>
+          Rechazar
+        </button>
+      </div>
+    </fieldset>
+    <p class="message" data-message aria-live="polite"></p>
+  </section>
+  <section data-view="rejected" hidden>
+    <h1 tabindex="-1">Rechazaste la invitación</h1>
+    <p>Si cambiás de idea, pedile al equipo que te invite de nuevo.</p>
+    <a class="button" href="/team">
+      Ir a mis equipos
+    </a>
+  </section>
+  <section data-view="unavailable" hidden>
+    <h1 tabindex="-1">Esta invitación no está disponible</h1>
+    <p>Puede haber vencido, haber sido revocada o ser para otro correo.</p>
+    <p>Pedile al equipo una invitación nueva o entrá con el correo que la recibió.</p>
+    <a class="button" href="/team">
+      Ir a mis equipos
+    </a>
+  </section>
+  <Identity />
+</AccountLayout>
+
+<script>
+  import "../scripts/invite";
+</script>
+
+<style>
+  strong {
+    color: var(--ink);
+  }
+</style>

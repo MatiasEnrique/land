@@ -1,0 +1,28 @@
+<dialog aria-labelledby="confirm-title" aria-describedby="confirm-text" data-confirm>
+  <h2 id="confirm-title" data-private></h2>
+  <p id="confirm-text" data-private></p>
+  <div class="actions">
+    <button class="secondary" type="button" autofocus data-cancel>
+      Cancelar
+    </button>
+    <button class="danger" type="button" data-accept></button>
+  </div>
+</dialog>
+
+<style>
+  dialog {
+    box-sizing: border-box;
+    width: min(28rem, calc(100vw - 2rem));
+    padding: 1.75rem;
+    border: 1px solid var(--rule);
+    border-radius: 1rem;
+    color: var(--ink);
+    background: var(--paper);
+  }
+  dialog::backdrop {
+    background: rgb(26 48 43 / 55%);
+  }
+  .actions {
+    justify-content: flex-end;
+  }
+</style>
