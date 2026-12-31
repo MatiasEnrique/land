@@ -1,0 +1,143 @@
+---
+const repository = "https://github.com/MatiasEnrique/land";
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Land · Una cola para todos tus agentes</title>
+    <meta
+      name="description"
+      content="Land ayuda a los equipos a integrar el trabajo de sus agentes de IA en un mismo proyecto."
+    />
+    <link rel="icon" href="/land.svg" />
+  </head>
+  <body>
+    <header>
+      <strong>
+        <img src="/land.svg" alt="" width="36" height="36" /> Land
+      </strong>
+      <a href={repository}>
+        GitHub <span aria-hidden="true">↗</span>
+      </a>
+    </header>
+    <main>
+      <div>
+        <small>En desarrollo</small>
+        <h1>Una cola para todos tus agentes.</h1>
+        <p>
+          Reuní los cambios de tu equipo en un solo lugar. Si uno necesita una corrección, los demás
+          siguen avanzando.
+        </p>
+        <a href={`${repository}/blob/main/LAND.md`}>
+          Conocé el diseño <span aria-hidden="true">→</span>
+        </a>
+      </div>
+      <svg viewBox="0 0 400 320" fill="none" aria-hidden="true">
+        <defs>
+          <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
+            <circle cx="8" cy="8" r="1.2" fill="#cdd8cc" />
+          </pattern>
+        </defs>
+        <rect width="400" height="320" fill="url(#dots)" />
+        <g stroke="currentColor" stroke-width="5">
+          <path d="M40 64h65c86 0 68 96 149 96M40 256h65c86 0 68-96 149-96M40 160h320" />
+          <g fill="#f8faf5">
+            <circle cx="40" cy="64" r="12" />
+            <circle cx="40" cy="160" r="12" />
+            <circle cx="40" cy="256" r="12" />
+            <circle cx="145" cy="160" r="12" />
+            <circle cx="254" cy="160" r="12" fill="#b5f896" />
+          </g>
+          <circle cx="352" cy="160" r="33" fill="#b5f896" />
+          <path d="m339 160 9 9 17-19" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+      </svg>
+    </main>
+  </body>
+</html>
+
+<style>
+  body {
+    max-width: 68rem;
+    margin: auto;
+    padding: 0 6vw;
+    color: #1a302b;
+    background: #f8faf5;
+    font-family: system-ui, sans-serif;
+  }
+  header,
+  strong,
+  main,
+  a {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  header {
+    justify-content: space-between;
+    padding-block: 1.75rem;
+    border-bottom: 1px solid #dce4da;
+  }
+  strong {
+    font-size: 1.6rem;
+    letter-spacing: -0.06em;
+  }
+  main {
+    justify-content: space-between;
+    gap: 3rem;
+    padding-block: clamp(4rem, 14vh, 11rem);
+  }
+  small {
+    color: #366348;
+    font:
+      bold 0.78rem ui-monospace,
+      monospace;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+  }
+  h1 {
+    max-width: 11ch;
+    margin: 1.25rem 0;
+    font-size: clamp(3rem, 7vw, 5.7rem);
+    letter-spacing: -0.07em;
+    line-height: 1;
+  }
+  p {
+    max-width: 40ch;
+    color: #486058;
+    font-size: 1.125rem;
+    line-height: 1.55;
+  }
+  a {
+    color: inherit;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  a:hover {
+    text-decoration: underline;
+  }
+  main a {
+    width: fit-content;
+    margin-top: 2rem;
+    padding: 0.85rem 1.3rem;
+    border-radius: 0.6rem;
+    background: #1a302b;
+    color: white;
+  }
+  svg {
+    width: 42%;
+  }
+  @media (max-width: 46rem) {
+    main {
+      flex-direction: column;
+      align-items: start;
+    }
+    svg {
+      width: min(100%, 24rem);
+      align-self: center;
+    }
+  }
+</style>

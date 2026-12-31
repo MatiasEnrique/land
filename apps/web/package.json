@@ -1,0 +1,16 @@
+{
+  "name": "@land/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "typecheck": "astro sync && tsc -p tsconfig.astro.json --singleThreaded --runExternalCode"
+  },
+  "dependencies": {
+    "astro": "7.5.5"
+  },
+  "devDependencies": {
+    "@astrojs/ts-content-mapper": "0.2.1"
+  }
+}
