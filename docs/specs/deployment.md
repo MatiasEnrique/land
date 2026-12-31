@@ -2,7 +2,24 @@
 
 [Plan](../implementation.md) · [Desarrollo local](../../CONTRIBUTING.md) · [D1](database.md) · [Seguridad](security.md)
 
-Un despliegue de Land reúne Astro estático, el Worker y una base D1. Todos los equipos de la instalación usan el mismo origen y endpoint. Cada equipo mantiene su integrador y los permisos del remoto. Este documento describe el objetivo de v1. El [archivo actual de Wrangler](../../apps/worker/wrangler.jsonc) solo tiene configuración local.
+Un despliegue de Land reúne Astro estático, el Worker y una base D1. Todos los equipos de la instalación usan el mismo origen y endpoint. Cada equipo mantiene su integrador y los permisos del remoto.
+
+## Instalación actual
+
+[Wrangler](../../apps/worker/wrangler.jsonc) usa `land-local` y D1 local por defecto. El entorno `production` publica el Worker `land` en [land.ciber.ar](https://land.ciber.ar) y conecta `DB` a la D1 llamada `land` de esa cuenta. El [dominio personalizado](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) gestiona DNS y TLS. Las URLs de `workers.dev` y de versiones están desactivadas.
+
+La primera publicación sirve la portada y [el estado HTTP del Worker](https://land.ciber.ar/health). Hasta implementar OAuth, `/mcp` devuelve `404` en producción. La base todavía no requiere migraciones. La identidad y el correo de v1 se configuran al incorporar esos servicios.
+
+Para otra instalación, cambiar el nombre del Worker, el dominio, `LAND_ORIGIN` y el nombre de D1 en `env.production` antes de publicar. Comprobar la cuenta con `pnpm --filter @land/worker exec wrangler whoami`. Crear la base una sola vez con `pnpm --filter @land/worker exec wrangler d1 create <nombre> --no-update-config`. Wrangler resuelve el binding por nombre dentro de la cuenta.
+
+Desde la raíz, comprobar la base y el paquete antes de publicar. El último comando actualiza el Worker remoto y su dominio.
+
+```sh
+pnpm check
+pnpm --filter @land/worker exec wrangler d1 info DB --env production
+pnpm --filter @land/worker exec wrangler deploy --env production --dry-run
+pnpm --filter @land/worker exec wrangler deploy --env production
+```
 
 ## Configuración por entorno
 

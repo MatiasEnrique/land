@@ -8,8 +8,16 @@ it("reports the Worker health", async () => {
   expect(await response.json()).toEqual({ status: "ok" });
 });
 
+it.each(["GET", "POST"])(
+  "keeps the local MCP diagnostic off public hosts for %s",
+  async (method) => {
+    const response = await exports.default.fetch("https://land.test/mcp", { method });
+    expect(response.status).toBe(404);
+  },
+);
+
 it("rejects cross-origin MCP requests", async () => {
-  const response = await exports.default.fetch("https://land.test/mcp", {
+  const response = await exports.default.fetch("http://localhost:8787/mcp", {
     method: "POST",
     headers: { Origin: "https://other.test" },
   });

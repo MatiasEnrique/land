@@ -15,7 +15,7 @@ Land se organiza como un monolito modular para un único Worker de Cloudflare. E
 | Las transiciones permitidas o la recuperación de publicaciones | [LAND.md](LAND.md) y [los modelos TLA+](specs/README.md)                      |
 | Las reglas de dependencias                                     | [oxlint.config.ts](oxlint.config.ts) y [sus pruebas](oxlint.config.test.ts)   |
 
-**Estado actual.** El Worker responde a `GET /health` y a `/mcp`. Para ver cómo se conectan las piezas, seguí `land_status`. El punto de entrada inyecta una función que consulta D1. El adaptador MCP la invoca y traduce el resultado. La [prueba de integración](apps/worker/test/worker.test.ts) recorre el camino con un cliente MCP real y D1 local. El modelo de la cola se ejecuta en Node, fuera del Worker.
+**Estado actual.** El Worker responde a `GET /health`. El diagnóstico `/mcp` solo está disponible en desarrollo local hasta incorporar OAuth. Para ver cómo se conectan las piezas, seguí `land_status`. El punto de entrada inyecta una función que consulta D1. El adaptador MCP la invoca y traduce el resultado. La [prueba de integración](apps/worker/test/worker.test.ts) recorre el camino con un cliente MCP real y D1 local. El modelo de la cola se ejecuta en Node, fuera del Worker.
 
 **Estructura inicial.** La [portada](apps/web/src/pages/index.astro) usa [BaseLayout](apps/web/src/layouts/BaseLayout.astro) y [QueueIllustration](apps/web/src/components/QueueIllustration.astro). Git conserva `auth/`, `queue/` y `migrations/` mediante archivos `.gitkeep`. Retirá el marcador de cada carpeta cuando agregues su primer archivo real.
 

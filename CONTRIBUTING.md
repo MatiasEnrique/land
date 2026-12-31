@@ -11,11 +11,11 @@ pnpm dev
 
 Abrí [la web](http://localhost:4321) o conectá un cliente MCP a `http://localhost:8787/mcp`. El desarrollo local funciona sin cuenta de Cloudflare.
 
-- `apps/web` genera HTML estático con Astro. Durante el desarrollo reenvía `/health` y `/mcp` al Worker.
+- `apps/web` genera HTML estático con Astro. Durante el desarrollo reenvía `/health`, `/mcp`, `/api/` y `/.well-known/` al Worker.
 - `apps/worker` sirve los archivos de Astro y atiende las peticiones HTTP. `GET /health` comprueba el Worker. La herramienta MCP `land_status` ejecuta una consulta de solo lectura con Kysely sobre D1 local.
 - `specs` contiene el [modelo de concurrencia](specs/README.md). Corre en Node y queda fuera del Worker.
 
-Esta primera base todavía no incluye autenticación ni operaciones de la cola. El identificador de D1 en `wrangler.jsonc` es local. Antes de publicar hay que configurar la base real y proteger las operaciones del equipo.
+La configuración predeterminada de Wrangler usa D1 local. Hasta implementar OAuth, el diagnóstico MCP solo responde en direcciones de loopback. El [entorno de producción](docs/specs/deployment.md) sirve la portada y `GET /health`.
 
 ## Dónde poner una prueba
 
