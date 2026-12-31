@@ -1,4 +1,4 @@
-# MCP · Contrato v1
+# MCP · Contrato
 
 [Plan de implementación](../implementation.md) · [Autorización](auth.md) · [Transiciones](queue.md)
 
@@ -33,16 +33,18 @@ Cada fila indica el contenido de `arguments` y de `data`. Toda conexión vigente
 
 | Nombre           | Uso        | Entrada                                                                       | Éxito                                                      | Errores específicos                                                 |
 | ---------------- | ---------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------- |
-| `submit`         | Autor      | `K, repo, source_ref, source_sha, target_ref, retry_of?`                      | `{implementation_id, attempt_id, state, created: boolean}` | `invalid_retry`                                                     |
-| `list`           | Miembro    | `repo?, target_ref?, state?, limit?, cursor?`                                 | `Page`                                                     | `invalid_cursor`                                                    |
+| `submit`         | Autor      | `K, repo, source_ref, source_sha, target_ref, retry_of?`                      | `{implementation_id, attempt_id, state, created: boolean}` | `invalid_input`, `not_found`, `invalid_retry`                       |
+| `list`           | Miembro    | `repo?, target_ref?, state?, limit?, cursor?`                                 | `Page`                                                     | `invalid_input`, `invalid_cursor`                                   |
 | `status`         | Miembro    | `implementation_id, limit?, cursor?`                                          | `Page`                                                     | `not_found`, `invalid_cursor`                                       |
-| `cancel`         | Autor      | `K, attempt_id`                                                               | `{attempt_id, state: cancelled}`                           | `invalid_state`                                                     |
-| `claim`          | Integrador | `K, attempt_id`                                                               | `Lease`                                                    | `unavailable`                                                       |
-| `renew`          | Integrador | `K, R`                                                                        | `Lease`                                                    | `claim_lost`                                                        |
-| `release`        | Integrador | `K, R`                                                                        | `{attempt_id, state: queued}`                              | `claim_lost`                                                        |
-| `conflict`       | Integrador | `K, R, reason`                                                                | `{attempt_id, state: conflict}`                            | `claim_lost`                                                        |
+| `cancel`         | Autor      | `K, attempt_id`                                                               | `{attempt_id, state: cancelled}`                           | `not_found`, `invalid_state`                                        |
+| `claim`          | Integrador | `K, attempt_id`                                                               | `Lease`                                                    | `not_found`, `unavailable`                                          |
+| `renew`          | Integrador | `K, R`                                                                        | `Lease`                                                    | `not_found`, `claim_lost`                                           |
+| `release`        | Integrador | `K, R`                                                                        | `{attempt_id, state: queued}`                              | `not_found`, `claim_lost`                                           |
+| `conflict`       | Integrador | `K, R, reason`                                                                | `{attempt_id, state: conflict}`                            | `not_found`, `claim_lost`                                           |
 | `begin_publish`  | Integrador | `K, publication_id, base_sha, candidate_sha, items: [{attempt_id, claim_id}]` | `Publication` con `pending`                                | `claims_not_current`, `incompatible_batch`, `publication_id_reused` |
-| `finish_publish` | Integrador | `K, publication_id, outcome: accepted \| rejected, evidence`                  | `Publication` con el resultado definitivo                  | `insufficient_evidence`, `publication_closed`                       |
+| `finish_publish` | Integrador | `K, publication_id, outcome: accepted \| rejected, evidence`                  | `Publication` con el resultado definitivo                  | `not_found`, `insufficient_evidence`, `publication_closed`          |
+
+Todas pueden devolver `forbidden` y `temporarily_unavailable`, y las escrituras además `key_reused`. Un `retry_of` desconocido devuelve `not_found` y el intento de otro miembro, `forbidden`.
 
 `submit` devuelve `created:true` y `queued` al crear. Con otra clave para el mismo equipo, repo, destino y SHA activo o integrado, devuelve `created:false`, ambos IDs y el estado efectivo existente. La misma clave recupera el resultado original. Con `retry_of` validar primero el linaje. Una corrección incompatible o que intenta apropiarse de la versión de otra implementación devuelve `invalid_retry`.
 

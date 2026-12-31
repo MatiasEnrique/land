@@ -8,18 +8,53 @@ Un despliegue de Land reúne Astro estático, el Worker y una base D1. Todos los
 
 [Wrangler](../../apps/worker/wrangler.jsonc) usa `land-local` y D1 local por defecto. El entorno `production` publica el Worker `land` en [land.ciber.ar](https://land.ciber.ar) y conecta `DB` a la D1 llamada `land` de esa cuenta. El [dominio personalizado](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) gestiona DNS y TLS. Las URLs de `workers.dev` y de versiones están desactivadas.
 
-La primera publicación sirve la portada y [el estado HTTP del Worker](https://land.ciber.ar/health). Hasta implementar OAuth, `/mcp` devuelve `404` en producción. La base todavía no requiere migraciones. La identidad y el correo de v1 se configuran al incorporar esos servicios.
+El Worker publicado hoy en ese dominio es anterior a la cola. Sirve la portada y [el estado HTTP](https://land.ciber.ar/health), sin identidad, cola ni migraciones. **La versión de este repositorio está probada en local y todavía no se publicó.**
 
 Para otra instalación, cambiar el nombre del Worker, el dominio, `LAND_ORIGIN` y el nombre de D1 en `env.production` antes de publicar. Comprobar la cuenta con `pnpm --filter @land/worker exec wrangler whoami`. Crear la base una sola vez con `pnpm --filter @land/worker exec wrangler d1 create <nombre> --no-update-config`. Wrangler resuelve el binding por nombre dentro de la cuenta.
 
-Desde la raíz, comprobar la base y el paquete antes de publicar. El último comando actualiza el Worker remoto y su dominio.
+### Plan de Cloudflare
+
+Usar [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/). El plan gratuito corta cada petición a los [10 ms de CPU](https://developers.cloudflare.com/workers/platform/limits/), y las rutas de acceso, que crean el proveedor completo y firman tokens, pueden necesitar más. También limita D1 a [100.000 filas escritas por día](https://developers.cloudflare.com/d1/platform/pricing/). Cada petición a `/mcp` escribe una, la de su contador, así que dos integradores que consulten la cola cada dos segundos lo agotan. La descripción de `list` pide esperar un minuto cuando no hay nada para reservar.
+
+### Publicar
+
+Todos los comandos se ejecutan desde la raíz. Los del segundo y el tercer bloque modifican la instalación remota.
+
+1. Comprobar el código, la base y el paquete.
+
+   ```sh
+   pnpm check
+   pnpm --filter @land/worker exec wrangler d1 info DB --env production
+   pnpm --filter @land/worker exec wrangler deploy --env production --dry-run
+   ```
+
+2. Cargar los secretos y aplicar las migraciones. `BETTER_AUTH_SECRET` necesita al menos 32 caracteres aleatorios, por ejemplo de `openssl rand -base64 32`. El dominio de `MAIL_FROM` debe estar verificado en Resend. Wrangler pide cada valor sin mostrarlo.
+
+   ```sh
+   pnpm --filter @land/worker exec wrangler secret put BETTER_AUTH_SECRET --env production
+   pnpm --filter @land/worker exec wrangler secret put RESEND_API_KEY --env production
+   pnpm --filter @land/worker exec wrangler secret put MAIL_FROM --env production
+   pnpm --filter @land/worker exec wrangler d1 migrations apply DB --env production --remote
+   ```
+
+3. Desplegar y comprobar que `/health` responde `200` y que `/mcp` sin token responde `401`.
+
+   ```sh
+   pnpm --filter @land/worker exec wrangler deploy --env production
+   ```
+
+Si falta un secreto, `/health` y las páginas siguen respondiendo, y el acceso y el MCP devuelven `503`.
+
+### Cambiar el secreto
+
+`BETTER_AUTH_SECRET` también cifra las claves que firman los tokens. Con las claves anteriores guardadas, el Worker no puede emitir ni renovar tokens y devuelve `503`. Borrarlas inmediatamente después de cambiar el secreto. El proveedor crea otras en el primer uso.
 
 ```sh
-pnpm check
-pnpm --filter @land/worker exec wrangler d1 info DB --env production
-pnpm --filter @land/worker exec wrangler deploy --env production --dry-run
-pnpm --filter @land/worker exec wrangler deploy --env production
+pnpm --filter @land/worker exec wrangler secret put BETTER_AUTH_SECRET --env production
+pnpm --filter @land/worker exec wrangler d1 execute DB --env production --remote --command "delete from jwks"
 ```
+
+Se cierran las sesiones web y dejan de servir los cursores. Los tokens de acceso dejan de servir como máximo un minuto después. Los clientes se renuevan solos, salvo que lo hayan intentado entre los dos pasos. En ese caso hay que volver a conectarlos. Las reservas y publicaciones no cambian.
 
 ## Configuración por entorno
 
@@ -28,7 +63,7 @@ pnpm --filter @land/worker exec wrangler deploy --env production
 | `DB`                           | Binding a una D1 independiente por entorno. Mantener `local` solo para desarrollo.                                                        |
 | `LAND_ORIGIN`                  | Origen fijo, sin ruta ni barra final. Generar desde él la URL del MCP, el issuer, los enlaces y los retornos web. En remoto exigir HTTPS. |
 | `BETTER_AUTH_SECRET`           | Secreto independiente por instalación para el proveedor de identidad.                                                                     |
-| `RESEND_API_KEY` y `MAIL_FROM` | Clave privada y remitente verificado. En desarrollo y pruebas usar un transporte de correo local sin entrega externa.                     |
+| `RESEND_API_KEY` y `MAIL_FROM` | Clave privada y remitente verificado. Son opcionales en local, donde sin ellos el correo aparece en la terminal. Las pruebas no los usan. |
 
 Usar [.dev.vars y secretos de Workers](https://developers.cloudflare.com/workers/configuration/secrets/) para los valores privados. Ignorar los archivos locales en Git y publicar solo un ejemplo con valores ficticios. No exponer secretos al proceso de Astro. Fallar de forma segura si falta la configuración de acceso, correo o almacenamiento en remoto.
 
@@ -46,9 +81,34 @@ Usar [.dev.vars y secretos de Workers](https://developers.cloudflare.com/workers
 3. En ensayo comprobar `/health`, descubrimiento, autorización, invitación, revocación y un ciclo de cola con datos ficticios. Registrar las [pruebas por cliente](auth.md) antes de ofrecer la versión. Una instalación de Land no necesita tokens de Git ni acceso a GitHub.
 4. En producción comprobar salud, desafío OAuth y disponibilidad de la base con una cuenta de prueba. Medir latencia, errores, reservas vencidas y antigüedad de publicaciones pendientes sin registrar datos de la cola.
 
+## Diagnóstico
+
+Land escribe una línea JSON por petición, con `operation`, `result`, `duration_ms` y `requestId`. Todas las líneas de una petición comparten `requestId`. Verlas con `pnpm --filter @land/worker exec wrangler tail --env production`. La causa de un `503` está en otra línea de la misma petición:
+
+| `operation`                       | `result`          | Qué revisar                                                                                        |
+| --------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------- |
+| `configuration`                   | `incomplete`      | Falta `RESEND_API_KEY` o `MAIL_FROM`, o `BETTER_AUTH_SECRET` tiene menos de 32 caracteres.         |
+| `mail`                            | `failed`          | Resend rechazó el envío o no respondió en 10 segundos. Mirar su panel.                             |
+| `worker`, `identity`              | `database_failed` | Error de D1. Revisar el estado de Cloudflare, las migraciones y los límites del plan.              |
+| `worker`, `identity`              | `failed`          | Otro error. Después de cambiar el secreto, comprobar que se borraron las claves.                   |
+| `purge_identity`, `purge_history` | `database_failed` | La limpieza diaria no terminó. Cloudflare marca la ejecución como fallida y se repite al otro día. |
+
+Los mensajes de las excepciones nunca se registran, porque pueden contener datos privados.
+
 ## Incidentes
 
-Ante una regresión, [volver a la versión compatible del Worker](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) y conservar D1. Una reversión del Worker no deshace pushes. Ante pérdida de datos, suspender escrituras e integradores antes de [recuperar D1](https://developers.cloudflare.com/d1/reference/time-travel/). Revisar las bajas y autorizaciones posteriores al punto recuperado. Cada equipo contrasta sus candidatos con Git y evita repetir pushes que ya entraron. Reanudar tras reconciliar la cola y los accesos. Una máquina de integración apagada se recupera con el [procedimiento del equipo](queue.md), sin restaurar la base.
+Ante una regresión, [volver a la versión compatible del Worker](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) y conservar D1. Una reversión del Worker no deshace pushes. El Worker anterior a la cola conserva las publicaciones pendientes y no puede resolverlas: antes de volver a esa versión, detener los integradores, y al regresar, empezar por la [recuperación](queue.md) de cada equipo. Ante pérdida de datos, suspender escrituras e integradores antes de [recuperar D1](https://developers.cloudflare.com/d1/reference/time-travel/). Revisar las bajas y autorizaciones posteriores al punto recuperado. Cada equipo contrasta sus candidatos con Git y evita repetir pushes que ya entraron. Reanudar tras reconciliar la cola y los accesos. Una máquina de integración apagada se recupera con el [procedimiento del equipo](queue.md), sin restaurar la base.
+
+## Resultados del ensayo local
+
+Ensayo del 31 de diciembre de 2026, sin tocar ninguna instalación remota.
+
+| Caso | Qué se comprobó                                                                                                                                                                                                                                                             | Qué falta                                                                    |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| P1   | Copia nueva del repositorio, `HOME` vacío, sin cuenta, secretos ni correo. Pasan la instalación y `pnpm check`. Wrangler avisa que falta `BETTER_AUTH_SECRET` y sigue.                                                                                                      | Una máquina sin la caché de pnpm.                                            |
+| P2   | Los flujos de conexión, invitación y cambio de equipo pasan en `localhost:4321` con el proxy de Astro, y todos los recorridos web en el Worker con los estáticos compilados. Una ruta inexistente de la API devuelve JSON `404`.                                            | HTTPS, cookies `Secure` y cabeceras en Cloudflare.                           |
+| P3   | **Parcial.** Con una publicación pendiente, volver al Worker anterior conserva las filas de la cola. Al regresar a esta versión se resuelve una vez y el resultado opuesto devuelve `publication_closed`. Las migraciones se aplicaron con el Worker anterior en ejecución. | Repetirlo entre dos versiones que conozcan la cola. Esta es la primera.      |
+| P4   | [Dos de los tres clientes](auth.md) y la recuperación con un [remoto Git temporal](queue.md).                                                                                                                                                                               | Una instalación aislada en Cloudflare, entrega real de Resend y Antigravity. |
 
 ## Aceptación
 

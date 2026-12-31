@@ -10,7 +10,7 @@ La clave natural de una versión es `(team_id, repo, target_ref, source_sha)`. L
 
 - Si dos autores encolan la misma versión con claves de solicitud diferentes, uno crea el intento y el otro recibe los mismos IDs con `created:false`. Conservar autor, rama, fecha, reserva y posición originales. El segundo envío no otorga derecho a cancelar ni cambiar el intento.
 - Para un envío sin `retry_of`, buscar la versión activa o ya integrada que se conserva en el historial. Si ya entró, devolver `integrated`. Distinto equipo, repositorio o destino admite otra implementación. El mismo SHA por sí solo no identifica una integración en todos los destinos.
-- Un conflicto cierra ese intento. Solo el autor puede enviar un sucesor con `retry_of`, mismo equipo, repositorio y destino. Comprobar estas condiciones antes de buscar la coincidencia del SHA. Hereda `implementation_id` y `first_queued_at`. Permitir el mismo SHA si el commit volvió a estar disponible. Nunca crear dos sucesores. Si el sucesor ya existe con esa misma versión devolverlo, si difiere devolver `invalid_retry`. Un SHA ocupado por otra implementación no se puede adjudicar a una corrección.
+- Un conflicto cierra ese intento. Solo el autor puede enviar un sucesor con `retry_of`, mismo equipo, repositorio y destino. Comprobar estas condiciones antes de buscar la coincidencia del SHA. Hereda `implementation_id` y `first_queued_at`. Permitir el mismo SHA si el commit volvió a estar disponible. Nunca crear dos sucesores. Si el sucesor ya existe con esa misma versión devolverlo, si difiere devolver `invalid_retry`. Un SHA ocupado por otra implementación no se puede adjudicar a una corrección. Repetir esa versión sigue devolviendo el sucesor aunque después se haya cancelado o haya tenido otro conflicto. Enviar sin `retry_of` un SHA que quedó en conflicto empieza otra implementación, sin prioridad.
 - Para añadir trabajo voluntario, cancelar primero y encolar de nuevo. Un intento cancelado no reserva el SHA, no cede su prioridad ni admite corrección. Una versión posterior a una integración empieza otra implementación.
 
 Validar acceso antes de revelar una coincidencia. Un reenvío con la misma clave se resuelve por [recibo](database.md) antes de deduplicar una intención nueva.
@@ -34,7 +34,7 @@ Validar acceso antes de revelar una coincidencia. Un reenvío con la misma clave
 
 Reloj en segundos de D1. Vigente si `now < expires_at`. En la igualdad exacta ya venció. `list` y `status` muestran una reserva vencida como `queued` aunque la fila siga en `claimed`. Reasignar mediante una sola escritura condicional. El titular anterior pierde incluso si ambas conexiones son del mismo usuario. La reserva dura cinco minutos y se recomienda renovar cada dos. Si se pierde, descartar la preparación local.
 
-Dar el próximo lugar libre a una corrección antes que a un envío ordinario compatible. La lista indica ese orden. Land no obliga a reservar el primero ni detiene otros destinos. Recomendación de operación inicial, un integrador y tres trabajos simultáneos. **El límite de ensayo es de 100 intentos por publicación.** Concurrencia y tamaño del lote son independientes.
+Dar el próximo lugar libre a una corrección antes que a un envío ordinario compatible. La lista indica ese orden. Land no obliga a reservar el primero ni detiene otros destinos. Recomendación de operación inicial, un integrador y tres trabajos simultáneos. **El límite es de 100 intentos por publicación.** Concurrencia y tamaño del lote son independientes.
 
 ### Del candidato al push
 
@@ -58,9 +58,11 @@ Cuando se apaga la máquina, el equipo reinicia el integrador. Al arrancar, reco
 
 Un reinicio por sí solo no demuestra que el push falló. Si se perdió la confirmación y la referencia nunca avanza, esa publicación puede quedar pendiente hasta obtener evidencia. El equipo puede investigar y confirmar el rechazo definitivo cuando descarte una ejecución en vuelo. Un par resultado/evidencia incoherente devuelve `insufficient_evidence`. Land valida la combinación y confía en el informe del equipo.
 
-Repetir un resultado definitivo idéntico devuelve el resultado registrado sin modificar intentos. Un resultado opuesto devuelve `publication_closed`. Una nueva preparación tras rechazo exige nuevas reservas y otro ID de publicación.
+Repetir un resultado definitivo idéntico devuelve el resultado registrado sin modificar intentos. Cuenta como idéntico el mismo `outcome` aunque cambie la evidencia, y se conserva la primera. Un resultado opuesto devuelve `publication_closed`. La coherencia del par se comprueba antes que el estado de la publicación. Una nueva preparación tras rechazo exige nuevas reservas y otro ID de publicación.
 
 ## Aceptación con D1 local y remoto Git temporal
+
+[integrator.test.ts](../../apps/worker/test/integrator.test.ts) recorre Q5 y Q6 con conexiones OAuth, D1 local y repositorios Git temporales. Cuenta los pushes en el registro de referencias del remoto. Las demás carreras están junto a cada operación en `apps/worker/src/queue/`.
 
 - **Q1.** Dos conexiones intentan reservar a la vez. Solo una gana. Probar vencimiento exacto, renovación, liberación y petición vieja del mismo titular.
 - **Q2.** Con claves distintas y autores distintos, repetir un SHA antes y después de integrar. Verificar una implementación, un autor y una fecha. En otro destino puede ingresar. Reproducir los casos de [Submission.tla](../../specs/Submission.tla).

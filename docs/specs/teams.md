@@ -15,8 +15,8 @@ Usar los métodos de organización del cliente de Better Auth detrás de la web.
 | Ver equipo         | `team_id`                              | Miembros ven nombre, política y miembros. Solo la administración ve invitaciones pendientes.                                                        |
 | Invitar            | `team_id, email`                       | Propietario o administrador. Enviar una invitación de miembro. Si ya es miembro, indicar `already_member`. Repetir no duplica invitaciones activas. |
 | Aceptar o rechazar | ID de invitación                       | Exigir correo verificado del destinatario y una invitación vigente. La aceptación crea una sola membresía aun si hay dos clics.                     |
-| Revocar invitación | `team_id` e ID de invitación           | Administración. Invalidar el enlace pendiente.                                                                                                      |
-| Retirar miembro    | `team_id, membership_id`               | Administración. Impedir quitar al último propietario. Invalidar acceso en la misma operación lógica.                                                |
+| Revocar invitación | `team_id` e ID de invitación           | Administración. Invalidar el enlace pendiente. Si la persona ya respondió, `invitation_unavailable`.                                                |
+| Retirar miembro    | `team_id, membership_id`               | Administración. Impedir quitar al último propietario. Invalidar acceso en la misma operación lógica. Si ya no está en el equipo, `not_found`.       |
 | Cambiar política   | `team_id, policy`                      | Administración. Solo `squash` o `preserve`. Mostrar el resultado persistido.                                                                        |
 
 La administración del equipo es independiente del uso del MCP. Un miembro ordinario puede ejecutar cualquiera de las diez herramientas respetando la identidad del autor y la reserva correspondiente. El equipo despliega y reinicia sus propios integradores. Ninguna pantalla designa a un integrador ni solicita acceso a GitHub.
@@ -27,6 +27,12 @@ La administración del equipo es independiente del uso del MCP. Un miembro ordin
 - Una modificación afecta a reservas nuevas. Una reserva vigente conserva su política. Si hay políticas mezcladas, separar los lotes o liberar y volver a reservar. Una publicación iniciada conserva su candidato.
 - Una baja conserva el historial. El trabajo ya encolado sigue disponible para el equipo. Una reserva de una conexión revocada vuelve a estar disponible al vencer. Un intento devuelto por conflicto queda en el historial y solo su autor con acceso vigente puede reintentarlo. Una publicación incierta se recupera según [la cola](queue.md).
 - Las invitaciones vencen a las 48 horas como valor inicial. Reenviar una vencida o revocada crea otra. Usar los errores públicos `invitation_unavailable` para un enlace inválido, vencido o ajeno, `forbidden` para una acción sin autoridad y `last_owner` al intentar retirar al último propietario.
+- Un equipo admite hasta 100 miembros y 100 invitaciones pendientes, los valores por defecto del proveedor. Una persona puede pertenecer a 50 equipos para crear otro. Al superar un límite devolver `limit_reached`.
+- Una invitación nueva borra las anteriores de esa dirección y las cerradas o vencidas del equipo. El proveedor lista las primeras 100 sin mirar su estado, y esas podrían tapar una pendiente.
+- Al retirar a un miembro se borran sus invitaciones abiertas al equipo, en la misma escritura. Para volver necesita una nueva.
+- El correo de invitación nombra la dirección de quien invita y no el equipo. Cualquiera puede crear un equipo, y su nombre serviría para enviar un mensaje propio con el remitente de Land. El nombre aparece en `/invite`, después de entrar.
+- Quitar de los nombres de equipo los caracteres de control y de dirección de escritura, que pueden disfrazar el texto de al lado.
+- Un ID de miembro o de invitación de otro equipo recibe la misma respuesta que uno inexistente.
 
 ## Aceptación
 

@@ -47,8 +47,24 @@ Dos pruebas adicionales buscan ejecuciones válidas refutando las siguientes afi
 - `NeverRecovered` permite comprobar que entra el lote completo, avanza la rama y después se confirma el lote. La búsqueda impide que la rama avance tras la confirmación.
 - `NeverReclaimed` permite comprobar que tras un rechazo definitivo se puede volver a reservar con un ID nuevo aunque la base siga igual.
 
+## Correspondencia con D1 y Git
+
+Las pruebas de la implementación reproducen cada error con el almacenamiento real. La parte de Git queda a cargo del integrador del equipo y se ensaya en [integrator.test.ts](../apps/worker/test/integrator.test.ts) con un remoto temporal.
+
+| Escenario        | Prueba en `apps/worker/`                                                                                     |
+| ---------------- | ------------------------------------------------------------------------------------------------------------ |
+| `StaleInsert`    | `src/queue/submit.test.ts`, bloque `Submission.tla`                                                          |
+| `ReplaceAuthor`  | `src/queue/submit.test.ts`, bloque `Submission.tla`                                                          |
+| `StaleClaim`     | `src/queue/begin-publish.test.ts`, reserva 50 de 100 sustituida por la misma conexión                        |
+| `PartialBatch`   | `src/queue/begin-publish.test.ts`, cancelar B antes de autorizar A, B y C                                    |
+| `ReusedId`       | `src/queue/begin-publish.test.ts`, otro lote con un ID de publicación existente                              |
+| `TipOnly`        | `test/integrator.test.ts`, la rama avanza después del push y el candidato se confirma por ascendencia        |
+| `TimeoutReject`  | `test/integrator.test.ts`, una publicación sin evidencia sigue pendiente hasta que el remoto avanza sin ella |
+| `NeverRecovered` | `test/integrator.test.ts`, otra conexión confirma el lote sin repetir el push                                |
+| `NeverReclaimed` | `test/integrator.test.ts`, tras un rechazo definitivo se exige una reserva y una publicación nuevas          |
+
 ## Alcance
 
 Suponemos que el integrador respeta el protocolo, el remoto permite actualizar únicamente la base esperada y el historial está disponible. La ausencia de contraejemplos se limita a estos perfiles. Los dos modelos se prueban por separado. Quedan fuera la combinación de reintentos con deduplicación, los recibos de reenvío, la autorización, el aislamiento de equipos, SQL, la selección por prioridad, el rendimiento y la garantía de que todo intento finalmente avance.
 
-Al cambiar una transición, actualizá [el contrato de cola](../docs/specs/queue.md), el modelo y sus pruebas. Cuando exista el almacenamiento de la cola, reproducí las mismas carreras contra D1 local. Un modelo correcto por sí solo no verifica la implementación.
+Al cambiar una transición, actualizá [el contrato de cola](../docs/specs/queue.md), el modelo y sus pruebas. Reproducí las mismas carreras contra D1 local. Un modelo correcto por sí solo no verifica la implementación.

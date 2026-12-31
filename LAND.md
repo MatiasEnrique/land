@@ -1,4 +1,4 @@
-# Land · Diseño de la primera versión
+# Land · Diseño
 
 Land es un MCP open source para que varios autores compartan una cola de integración sin abrir PRs. El equipo aporta el integrador que prepara los cambios y publica en Git. La web permite administrar el equipo y autorizar clientes MCP.
 
@@ -20,9 +20,9 @@ Land es un MCP open source para que varios autores compartan una cola de integra
 4. El equipo elige desde la web entre squash por implementación y conservar los commits. El integrador aplica esa preferencia y decide la concurrencia y los lotes. Recomendamos empezar con un integrador y hasta tres implementaciones en paralelo.
 5. Antes del push, el integrador informa el SHA de la base y el del candidato final. Hasta que Land lo acepta, el autor puede cancelar. El integrador publica con sus credenciales y confirma el resultado.
 
-## Contrato de la primera versión
+## Contrato
 
-Este documento resume las decisiones de producto. El [plan de implementación](docs/implementation.md) reúne las especificaciones detalladas, las pruebas de aceptación y los parámetros iniciales de ensayo.
+Este documento resume las decisiones de producto. El [plan de implementación](docs/implementation.md) reúne las especificaciones detalladas, las pruebas de aceptación y los límites.
 
 ### Web mínima
 
@@ -32,7 +32,7 @@ Este documento resume las decisiones de producto. El [plan de implementación](d
 | Equipo              | Ver miembros, invitar, revocar acceso y elegir la política de commits.                         |
 | Conectar MCP        | Copiar el endpoint común. Al autorizar el cliente, confirmar el equipo al que tendrá acceso.   |
 
-La administración gestiona miembros y preferencias. Cualquier miembro vigente puede encolar, integrar y comunicar el resultado de un push sin un permiso adicional. El equipo decide quién ejecuta el integrador. La [autorización OAuth](docs/specs/auth.md) vincula cada conexión con un equipo. La primera versión debe funcionar con Claude Code, Codex CLI y Antigravity.
+La administración gestiona miembros y preferencias. Cualquier miembro vigente puede encolar, integrar y comunicar el resultado de un push sin un permiso adicional. El equipo decide quién ejecuta el integrador. La [autorización OAuth](docs/specs/auth.md) vincula cada conexión con un equipo. Land debe funcionar con Claude Code, Codex CLI y Antigravity.
 
 ### Identidad
 
@@ -75,7 +75,7 @@ Un reenvío por un problema de red debe recuperar el resultado original. Para es
 
 **Reserva.** Cada operación del integrador sobre un intento reservado debe demostrar que tiene la reserva actual y que sigue vigente. Si dos integradores lo eligen, solo uno puede pasar de `queued` a `claimed`.
 
-**Publicación.** Un lote reúne de 1 a 100 intentos en el ensayo inicial. Todos comparten equipo, repositorio, destino, política y conexión titular de las reservas. El integrador genera un ID de publicación y comunica `base_sha` y `candidate_sha`. Cada intento conserva su `source_sha`. Para publicar individualmente se usa la misma operación con un solo intento.
+**Publicación.** Un lote reúne de 1 a 100 intentos. Todos comparten equipo, repositorio, destino, política y conexión titular de las reservas. El integrador genera un ID de publicación y comunica `base_sha` y `candidate_sha`. Cada intento conserva su `source_sha`. Para publicar individualmente se usa la misma operación con un solo intento.
 
 Por ejemplo, A y B están listas y C tiene un conflicto. El integrador devuelve C al autor y puede publicar A y B de inmediato. Con squash por implementación quedan dos commits y un solo push. Cuando vuelve C, mantiene su identidad, recibe un intento nuevo y obtiene el siguiente lugar libre.
 
@@ -99,6 +99,6 @@ Land coordina las autorizaciones de publicación. El integrador es responsable d
 | Un autor retira el segundo cambio de un lote de tres antes de la autorización | Ninguno pasa a `publishing` con ese candidato. Los otros dos siguen disponibles para el integrador. |
 | Git acepta el lote, se pierde la respuesta y entra otro commit                | Se confirma el lote original al verificar el historial, sin repetir el push.                        |
 
-## Límites de la primera versión
+## Qué queda fuera
 
 Las políticas de review y CI, la recuperación de `main` y los cortes de release pertenecen a cada equipo. Land no ejecuta esas tareas. La compatibilidad con varias autorizaciones simultáneas al mismo endpoint desde un único cliente MCP queda para más adelante.

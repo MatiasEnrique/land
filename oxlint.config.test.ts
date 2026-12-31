@@ -40,9 +40,9 @@ it("allows the composition root, access predicates and local D1 tests", () => {
     "apps/worker/src/index.ts":
       'import "./mcp"; import "./db/client"; import "./auth/better-auth";',
     "apps/worker/src/mcp.ts": 'import "@modelcontextprotocol/server"; import "./queue/claim";',
-    "apps/worker/src/auth/better-auth.ts": 'import "better-auth"; import "resend";',
+    "apps/worker/src/auth/better-auth.ts": 'import "better-auth"; import "@better-auth/mcp";',
     "apps/worker/src/queue/claim.ts":
-      'import "../auth/access"; import "../db/client"; import "kysely";',
+      'import "../auth/access"; import "../auth/actor"; import "../db/client"; import "kysely";',
     "apps/worker/src/queue/claim.test.ts":
       'import "cloudflare:workers"; import "vitest"; import "./claim";',
     "apps/web/src/pages/team.astro": '---\nimport "better-auth/client";\n---\n<main />',
@@ -56,11 +56,14 @@ it("allows the composition root, access predicates and local D1 tests", () => {
 it("keeps each workspace and the Worker modules isolated, even under overlapping overrides", () => {
   const files = {
     "apps/worker/src/index.ts": 'import "@modelcontextprotocol/server";',
-    "apps/worker/src/mcp.ts": 'import "./db/client"; import "cloudflare:workers"; import "kysely";',
-    "apps/worker/src/auth/actor.ts": 'import "../queue/claim";',
+    "apps/worker/src/mcp.ts":
+      'import "./db/client"; import "./http"; import "cloudflare:workers"; import "kysely";',
+    "apps/worker/src/auth/actor.ts": 'import "../queue/claim"; import "@better-auth/mcp";',
+    "apps/worker/src/auth/better-auth.ts": 'import "../mcp"; import "../queue/claim";',
     "apps/worker/src/db/client.ts": 'export { claim } from "../queue/claim";',
     "apps/worker/src/db/schema.ts": 'import type { Actor } from "../auth/actor";',
     "apps/worker/src/queue/claim.ts": 'import "../mcp"; import "../auth/better-auth";',
+    "apps/worker/src/queue/release.ts": 'import "../http"; import "../auth/connection";',
     "apps/worker/src/queue/renew.ts": 'import "cloudflare:workers"; import "./claim.test";',
     "apps/worker/src/queue/nested/probe.ts":
       'export const load = () => import("@modelcontextprotocol/server");',

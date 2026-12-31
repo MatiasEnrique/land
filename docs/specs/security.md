@@ -7,15 +7,17 @@ Land confía en los informes de Git de los miembros actuales del equipo. Cualqui
 ## Fronteras
 
 - **Equipo.** Resolver la identidad desde la conexión, comprobar su membresía original y filtrar por equipo en cada consulta, incluidos recibos y cursores. Comprobar acceso dentro de la misma escritura condicional. Un ID de otro equipo se trata como desconocido. En el equipo, solo el autor cancela o corrige y solo la conexión titular utiliza una reserva.
-- **HTTP.** Fijar `LAND_ORIGIN` por entorno. Validar host y el encabezado `Origin` cuando esté presente. Permitir clientes de terminal sin `Origin` con bearer válido. Aplicar las protecciones de sesión y CSRF de Better Auth a la web. Usar cookies `HttpOnly` y `Secure` en HTTPS, sin acceso desde otros dominios. No aceptar tokens MCP en la URL. Respetar los métodos y tipos de contenido del [transporte MCP](https://modelcontextprotocol.io/specification/latest/basic/transports).
+- **HTTP.** Fijar `LAND_ORIGIN` por entorno. Validar host y el encabezado `Origin` cuando esté presente. Permitir clientes de terminal sin `Origin` con bearer válido. Aplicar las protecciones de sesión y CSRF de Better Auth a la web. Exigir `Origin` en toda escritura que use la cookie, porque los navegadores siempre lo envían. Usar cookies `HttpOnly` y `Secure` en HTTPS, sin acceso desde otros dominios. No aceptar tokens MCP en la URL. Respetar los métodos y tipos de contenido del [transporte MCP](https://modelcontextprotocol.io/specification/latest/basic/transports).
 - **Acceso público.** Responder `401` con desafío para token ausente, revocado o inválido, `403` para origen rechazado o membresía inválida con identidad vigente, `405` para método no admitido, `413` por tamaño, `429` con `Retry-After` al superar el límite y `503` ante indisponibilidad previa al protocolo. Evitar redirecciones de MCP al inicio de sesión web.
-- **Navegador.** Proteger estáticos y respuestas dinámicas con CSP compatible con los scripts de Astro, `frame-ancestors 'none'`, `nosniff` y `Referrer-Policy: no-referrer`. Usar `Cache-Control: no-store` para respuestas privadas. Tratar nombres externos como texto, nunca como HTML ni instrucciones. Limitar el retorno desde invitaciones y acceso por correo a rutas locales previstas.
+- **Navegador.** Proteger estáticos y respuestas dinámicas con CSP compatible con los scripts de Astro, `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy: no-referrer` y `Strict-Transport-Security` de un año. Usar `Cache-Control: no-store` para respuestas privadas. Tratar nombres externos como texto, nunca como HTML ni instrucciones. Limitar el retorno desde invitaciones y acceso por correo a rutas locales previstas.
 
 ## Registro OAuth
 
 Para la prueba de [los tres clientes](auth.md), permitir [registro dinámico sin sesión](https://better-auth.com/docs/plugins/oauth-provider/clients) solo de clientes públicos con PKCE S256. Aplicar la misma validación al endpoint directo del proveedor. No confiar en el nombre o icono anunciado por el cliente. El consentimiento muestra el destino del retorno.
 
 Admitir inicialmente HTTP local en `127.0.0.1` o `localhost`, ruta `/callback` o `/callback/<id>` con un único ID válido, y el retorno HTTPS exacto `https://antigravity.google/oauth-callback`. Comparar con lo registrado, con la única variación de puerto local que corresponda al [flujo para aplicaciones nativas](https://www.rfc-editor.org/rfc/rfc8252#section-7.3). Rechazar comodines, credenciales, fragmentos y destinos externos distintos. Probar cada retorno con el cliente real antes de ampliar esta lista. No solicitar logos, documentación ni metadatos de URLs de terceros.
+
+El Worker publica una lista cerrada de rutas del proveedor en [provider-routes.ts](../../apps/worker/src/auth/provider-routes.ts) y responde `404` a las demás, también para un administrador. Reduce cada cuerpo a los campos admitidos y fuerza el registro a un cliente público con `offline_access`. Los errores del proveedor se traducen a códigos de Land.
 
 ## Identificadores y Git
 
@@ -25,9 +27,25 @@ Admitir inicialmente HTTP local en `127.0.0.1` o `localhost`, ruta `/callback` o
 
 ## Recursos y datos
 
-Parámetros de ensayo ajustables. Leer como máximo 64 KiB por solicitud MCP o de registro, incluso sin `Content-Length`. Rechazar la entrada completa si excede el límite. Empezar con 300 peticiones MCP por minuto por conexión, 10 registros por minuto por IP y 5 envíos de correo por destinatario cada 15 minutos. Aplicar límites compartidos entre instancias, con claves temporales seudónimas. Devolver el mismo mensaje de acceso por correo para cuentas existentes y desconocidas.
+Leer como máximo 64 KiB por solicitud MCP o de registro, incluso sin `Content-Length`. Rechazar la entrada completa si excede el límite. Responder `400` a un lote JSON-RPC, que haría hasta 100 llamadas y contaría como una sola petición. Aplicar estos límites, compartidos entre instancias:
+
+| Qué                        | Límite             | Se cuenta por |
+| -------------------------- | ------------------ | ------------- |
+| Peticiones a `/mcp`        | 300 por minuto     | Conexión      |
+| Registros de clientes      | 10 por minuto      | Red           |
+| Decisiones de autorización | 10 por minuto      | Persona       |
+| Enlaces de acceso          | 5 cada 15 minutos  | Destinatario  |
+| Enlaces de acceso          | 20 cada 15 minutos | Red           |
+| Invitaciones               | 5 cada 15 minutos  | Destinatario  |
+| Invitaciones               | 20 cada 15 minutos | Persona       |
+
+Una red es una dirección IPv4 o los primeros 64 bits de una IPv6, porque quien tiene una IPv6 puede elegir los demás. Las invitaciones usan otro contador para que invitar a alguien no le impida entrar. El permiso para invitar se comprueba antes de contar.
+
+Devolver el mismo mensaje de acceso por correo para cuentas existentes y desconocidas. Los contadores viven en la tabla `rate_limit` de D1, con un HMAC en lugar de la IP, el correo o la conexión. La tabla no tiene índice de vencimiento, porque cada petición tendría que actualizarlo. La recorre la limpieza diaria.
 
 [Registrar](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) solo operación, resultado público, duración, cantidad de filas e ID de petición generado. Revisar también la telemetría del proveedor y errores del Worker. Excluir cuerpos, cabeceras, URLs con parámetros, emails, referencias, repositorios, tokens y excepciones crudas. La cola nunca acepta código, parches, secretos de Git, comentarios, trazas ni logs de CI. Indicar al equipo que los nombres de rama y repositorio son visibles para sus miembros.
+
+Un filtro de correo que abre los enlaces puede gastar el de acceso, que sirve una sola vez. Si pasa, la persona ve que el enlace venció y puede pedir otro. Evitarlo requeriría una página con un botón entre el correo y la sesión.
 
 ## Aceptación
 

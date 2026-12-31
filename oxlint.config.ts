@@ -15,12 +15,20 @@ const mcpSdk = {
   message: "Keep MCP transport and SDK types in src/mcp.ts.",
 };
 const authSdk = {
-  regex: "^(@?better-auth|resend)(/|$)",
-  message: "Configure authentication and email in auth/better-auth.ts.",
+  regex: "^@?better-auth(/|$)",
+  message: "Configure authentication in auth/better-auth.ts.",
 };
 const provider = {
   regex: "(^|/)better-auth([./]|$)",
   message: "Use the actor and access checks instead of the authentication provider.",
+};
+const identity = {
+  group: ["**/auth/*", "!**/auth/access", "!**/auth/actor"],
+  message: "The queue only knows the actor and the access checks.",
+};
+const http = {
+  regex: "(^|/)http([./]|$)",
+  message: "Return a result. The entry point and the MCP adapter translate it to HTTP.",
 };
 const storage = {
   regex: "^kysely(-d1)?(/|$)|(^|/)db([./]|$)",
@@ -43,7 +51,7 @@ const testCode = {
 // Overrides replace the whole rule. Include the workspace boundary in every list.
 function restrict(
   files: string,
-  patterns: Array<{ regex: string; message: string }>,
+  patterns: Array<{ message: string } & ({ regex: string } | { group: Array<string> })>,
   excludeFiles: Array<string> = [],
 ): OxlintOverride {
   return {
@@ -58,7 +66,10 @@ const worker = [model, testCode, entry, runtime];
 const internal = [
   ...worker,
   mcpSdk,
-  { regex: "(^|/)mcp([./]|$)", message: "Only the entry point should load the MCP adapter." },
+  {
+    regex: String.raw`^\.\.?/(.*/)?mcp([./]|$)`,
+    message: "Only the entry point should load the MCP adapter.",
+  },
 ];
 
 export default defineConfig({
@@ -84,12 +95,12 @@ export default defineConfig({
       runtime,
       storage,
       mcpSdk,
-      { regex: "^(better-auth|resend)$", message: "Use the browser client or the Worker API." },
+      { regex: "^better-auth$", message: "Use the browser client or the Worker API." },
     ]),
     restrict("apps/worker/**/*", [model]),
     restrict("apps/worker/src/**/*", [...internal, authSdk, provider], tests),
     restrict("apps/worker/src/index.ts", [model, testCode, mcpSdk, authSdk]),
-    restrict("apps/worker/src/mcp.ts", [...worker, authSdk, provider, storage]),
+    restrict("apps/worker/src/mcp.ts", [...worker, authSdk, provider, storage, http, identity]),
     restrict("apps/worker/src/auth/**/*", [...internal, authSdk, provider, queue], tests),
     restrict("apps/worker/src/auth/better-auth.ts", [...internal, queue]),
     restrict(
@@ -106,6 +117,7 @@ export default defineConfig({
       ],
       tests,
     ),
+    restrict("apps/worker/src/queue/**/*", [...internal, authSdk, provider, http, identity], tests),
     {
       files: ["apps/worker/src/queue/**/*"],
       excludeFiles: tests,

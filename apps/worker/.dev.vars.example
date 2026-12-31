@@ -1,0 +1,5 @@
+# Copy to .dev.vars for local development. These values are fictitious.
+BETTER_AUTH_SECRET="local-development-secret-change-me-0123456789"
+# Leave RESEND_API_KEY unset to print sign-in links in the local terminal instead of sending them.
+# RESEND_API_KEY="re_example"
+# MAIL_FROM="Land <land@example.com>"

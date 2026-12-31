@@ -6,49 +6,58 @@ Land se organiza como un monolito modular para un único Worker de Cloudflare. E
 
 ## Por dónde empezar
 
-| Si querés cambiar…                                             | Empezá por…                                                                   |
-| -------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| El recorrido de una petición o los límites de HTTP             | [apps/worker/src/index.ts](apps/worker/src/index.ts)                          |
-| La interfaz y los errores públicos de una herramienta MCP      | [mcp.ts](apps/worker/src/mcp.ts) y [mcp.test.ts](apps/worker/src/mcp.test.ts) |
-| La conexión a D1                                               | [apps/worker/src/db/client.ts](apps/worker/src/db/client.ts)                  |
-| La portada                                                     | [apps/web/src/pages/index.astro](apps/web/src/pages/index.astro)              |
-| Las transiciones permitidas o la recuperación de publicaciones | [LAND.md](LAND.md) y [los modelos TLA+](specs/README.md)                      |
-| Las reglas de dependencias                                     | [oxlint.config.ts](oxlint.config.ts) y [sus pruebas](oxlint.config.test.ts)   |
+| Si querés cambiar…                                             | Empezá por…                                                                                                           |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| El recorrido de una petición o los límites de HTTP             | [apps/worker/src/index.ts](apps/worker/src/index.ts)                                                                  |
+| La interfaz y los errores públicos de una herramienta MCP      | [mcp.ts](apps/worker/src/mcp.ts) y [mcp.test.ts](apps/worker/src/mcp.test.ts)                                         |
+| La sesión, los equipos o el consentimiento OAuth               | [better-auth.ts](apps/worker/src/auth/better-auth.ts) y [provider-routes.ts](apps/worker/src/auth/provider-routes.ts) |
+| Una transición de la cola                                      | Su archivo en [apps/worker/src/queue/](apps/worker/src/queue/)                                                        |
+| El esquema de D1                                               | [apps/worker/migrations/](apps/worker/migrations/) y [schema.ts](apps/worker/src/db/schema.ts)                        |
+| Una pantalla                                                   | Su página en [apps/web/src/pages/](apps/web/src/pages/)                                                               |
+| Las transiciones permitidas o la recuperación de publicaciones | [LAND.md](LAND.md) y [los modelos TLA+](specs/README.md)                                                              |
+| Las reglas de dependencias                                     | [oxlint.config.ts](oxlint.config.ts) y [sus pruebas](oxlint.config.test.ts)                                           |
 
-**Estado actual.** El Worker responde a `GET /health`. El diagnóstico `/mcp` solo está disponible en desarrollo local hasta incorporar OAuth. Para ver cómo se conectan las piezas, seguí `land_status`. El punto de entrada inyecta una función que consulta D1. El adaptador MCP la invoca y traduce el resultado. La [prueba de integración](apps/worker/test/worker.test.ts) recorre el camino con un cliente MCP real y D1 local. El modelo de la cola se ejecuta en Node, fuera del Worker.
-
-**Estructura inicial.** La [portada](apps/web/src/pages/index.astro) usa [BaseLayout](apps/web/src/layouts/BaseLayout.astro) y [QueueIllustration](apps/web/src/components/QueueIllustration.astro). Git conserva `auth/`, `queue/` y `migrations/` mediante archivos `.gitkeep`. Retirá el marcador de cada carpeta cuando agregues su primer archivo real.
+**Estado actual.** Todas las operaciones de la cola están [implementadas y probadas en local](docs/implementation.md). Para ver cómo se conectan las piezas, seguí una llamada a `claim`. `index.ts` valida el host, autentica la petición y compone las dependencias. `auth/actor.ts` resuelve la conexión y la membresía vigentes. `mcp.ts` valida los argumentos, invoca `queue/claim.ts` y traduce el resultado. La [prueba del integrador](apps/worker/test/integrator.test.ts) recorre el camino completo con OAuth, D1 local y un remoto Git temporal. El modelo de la cola se ejecuta en Node, fuera del Worker.
 
 ## Mapa del repositorio
-
-Todas las carpetas del mapa están versionadas. Los archivos marcados con `+` indican dónde incorporar cada funcionalidad futura.
 
 ```text
 apps/
   web/src/
     pages/                   Rutas de Astro
     components/              Componentes de las pantallas
-      QueueIllustration.astro
     layouts/                 Estructura compartida
-      BaseLayout.astro
+    scripts/                 Comportamiento de cada pantalla en el navegador
+    styles/
   worker/
     src/
       index.ts               Enrutamiento HTTP y composición por petición
+      http.ts                Límite de lectura, errores públicos y cabeceras
       mcp.ts                 Registro explícito de herramientas y adaptación del protocolo
       auth/
-      + better-auth.ts       Proveedor de identidad, OAuth, invitaciones y correo
-      + actor.ts             Identidad de Land para una petición
-      + access.ts            Condiciones SQL de membresía y autorización vigentes
+        better-auth.ts       Proveedor de identidad, OAuth e invitaciones
+        provider-routes.ts   Rutas del proveedor que Land publica y sus reglas
+        authorization.ts     Consentimiento y elección de equipo
+        connection.ts        Una fila por autorización, con su revocación
+        actor.ts             Identidad de Land para una petición
+        access.ts            Condiciones SQL de membresía y autorización vigentes
+        invitation.ts        Invitaciones desde el correo
+        membership.ts        Pertenencia a un equipo, para la web
+        signing-keys.ts      Claves públicas en memoria durante un minuto
+        mail.ts              Textos de los correos y envío con Resend
+        purge.ts             Limpieza de identidad
       db/
         client.ts            Kysely y ejecución en D1
-      + schema.ts            Tipos de las tablas
-      + receipts.ts          Reenvíos de escrituras y resultados estables
+        schema.ts            Tipos de las tablas
+        receipts.ts          Reenvíos de escrituras y resultados estables
+        rate-limit.ts        Contadores compartidos entre instancias
       queue/
-      + claim.ts             Una operación por archivo
-      + claim.test.ts        Prueba local de la operación
-      + claim-conditions.ts  Predicados de reserva compartidos
-      + begin-publish.ts     Autorización de un lote
-      + begin-publish.test.ts
+        claim.ts             Una operación por archivo, con su prueba al lado
+        claim-conditions.ts  Predicados de reserva compartidos
+        attempt.ts           Forma pública de un intento
+        publication.ts       Forma pública de una publicación
+        result.ts            Resultados y códigos de error
+        purge.ts             Limpieza del historial
     migrations/              Migraciones SQL versionadas
     test/                    Pruebas de extremo a extremo y entre equipos
 docs/implementation.md       Entregas y criterios de aceptación
@@ -56,7 +65,7 @@ docs/specs/                  Contratos funcionales y técnicos
 specs/                       TLA+, perfiles y contraejemplos
 ```
 
-La web usa la API del mismo origen. Al agregar rutas de autenticación y descubrimiento OAuth, comprobar que lleguen al Worker tanto en Wrangler como en el proxy de desarrollo de Astro. Cada aplicación conserva su propio punto de entrada. Un paquete compartido requiere un segundo consumidor real y una responsabilidad clara.
+La web usa la API del mismo origen. Una ruta nueva del Worker debe llegar a él tanto en Wrangler como en el proxy de desarrollo de Astro. Cada aplicación conserva su propio punto de entrada. Un paquete compartido requiere un segundo consumidor real y una responsabilidad clara.
 
 ## Cómo agregar una operación
 
@@ -103,7 +112,7 @@ La [regla de imports](https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-res
 
 ## Datos mínimos
 
-El [esquema de D1](docs/specs/database.md) añade tres tablas a las de identidad. Las claves únicas y relaciones entre filas de la cola incluyen `team_id`. Las claves foráneas compuestas impiden cruces al escribir. Las consultas deben aislar las lecturas por separado.
+El [esquema de D1](docs/specs/database.md) añade tres tablas de cola a las de identidad. Las claves únicas y relaciones entre filas de la cola incluyen `team_id`. Las claves foráneas compuestas impiden cruces al escribir. Las consultas deben aislar las lecturas por separado.
 
 | Tabla         | Datos y restricciones                                                                                                                                                                                                                                              |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -128,7 +137,7 @@ El primer envío genera el ID de implementación. Un índice único parcial por 
 3. Pasar a `publishing` únicamente los integrantes de la publicación creada **por esta ejecución**. Comprobar solo que exista el ID de publicación permitiría que un reenvío con otro lote le agregue intentos.
 4. Insertar el recibo con un resultado calculado en SQL. Si se creó la publicación, comprobar que estén vinculados todos los intentos solicitados. Una discrepancia se codifica como un valor que viola el `CHECK` del recibo para revertir el lote. Un rechazo legítimo se registra sin modificar los intentos.
 
-Una colisión de clave de solicitud debe revertir los efectos de la ejecución duplicada. Recuperar el recibo bajo la autorización actual y comparar la huella antes de devolverlo. Una publicación con otro contenido y el mismo ID se rechaza.
+Una colisión de clave de solicitud debe revertir los efectos de la ejecución duplicada. Las escrituras no buscan antes un recibo, para no agregar un viaje a D1 a cada una. Ante un error del lote, recuperar el recibo bajo la autorización actual y comparar la huella antes de devolverlo. Una publicación con otro contenido y el mismo ID se rechaza.
 
 Si gana la publicación, la cancelación posterior no modifica filas. Si gana la cancelación, ningún integrante pasa a `publishing`. Comprobar las cantidades en TypeScript después de que `batch()` terminó sería demasiado tarde para deshacer la escritura.
 
@@ -152,6 +161,6 @@ Resolver una publicación exige que siga pendiente y que todos sus intentos cons
 - **Contribuciones externas.** Ejecutar `pnpm check` sobre el lockfile congelado en un entorno sin secretos de despliegue. Aplicar [permisos mínimos y acciones fijadas por SHA](https://docs.github.com/en/actions/reference/security/secure-use). Definir la licencia y un canal privado para informar vulnerabilidades antes de invitar contribuciones.
 - **Escala.** Medir latencia por operación, consultas por sondeo, reservas vencidas y antigüedad de publicaciones inciertas. Una [base D1 procesa consultas de a una](https://developers.cloudflare.com/d1/platform/limits/). Optimizar índices, paginación y frecuencia de consulta antes de particionar por equipo. Si se habilitan [réplicas de lectura](https://developers.cloudflare.com/d1/best-practices/read-replication/), mantener las decisiones de autorización y reserva en el primario.
 
-## Verificación inicial
+## Verificación
 
-El [plan de entregas](docs/implementation.md) comienza probando OAuth en el Worker con D1, Claude Code, Codex CLI y Antigravity. El [contrato de identidad](docs/specs/auth.md) define cómo distinguir conexiones y qué evidencia de compatibilidad registrar. Los límites de reserva, lote, reenvío y retención son parámetros del primer ensayo.
+El [plan de entregas](docs/implementation.md) indica qué se comprobó y qué falta. El [contrato de identidad](docs/specs/auth.md) registra la compatibilidad de cada cliente. Los límites de reserva, lote, reenvío y retención viven en el módulo que los aplica.

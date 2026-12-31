@@ -5,12 +5,15 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
-    "typecheck": "astro sync && tsc -p tsconfig.astro.json --singleThreaded --runExternalCode"
+    "test:browser": "playwright test",
+    "typecheck": "astro sync && tsc -p tsconfig.astro.json --singleThreaded --runExternalCode && tsc -p test --singleThreaded"
   },
   "dependencies": {
-    "astro": "7.5.5"
+    "astro": "7.5.5",
+    "better-auth": "1.7.32"
   },
   "devDependencies": {
-    "@astrojs/ts-content-mapper": "0.2.1"
+    "@astrojs/ts-content-mapper": "0.2.1",
+    "@playwright/test": "1.66.1"
   }
 }

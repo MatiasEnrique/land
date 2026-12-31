@@ -8,6 +8,7 @@
     "test": "pnpm test:architecture && turbo run test",
     "test:architecture": "vitest run oxlint.config.test.ts",
     "test:model": "turbo run test --filter=@land/specs",
+    "test:web": "turbo run build --filter=@land/web && pnpm --filter @land/web test:browser",
     "typecheck": "tsc --singleThreaded && turbo run typecheck",
     "lint": "oxlint .",
     "format": "oxfmt --write .",
