@@ -1,0 +1,66 @@
+---------------------------- MODULE Scenarios ----------------------------
+EXTENDS Queue
+
+\* Deliberately broken transitions. Each must produce a counterexample.
+
+\* The same integrator held a previous lease and sends its old request.
+StaleClaim ==
+  \/ Next
+  \/ /\ Len(publications) < MaxPublications
+     /\ \E i \in Items, w \in Workers :
+          /\ jobs[i].state = "claimed" /\ jobs[i].owners = {w}
+          /\ jobs[i].lease > 1
+          /\ Start({i}, w, [j \in {i} |-> 1])
+
+\* The candidate includes all three items, but a per-row update silently
+\* skips one cancellation and authorizes the remaining two.
+PartialBatch ==
+  \/ Next
+  \/ /\ Len(publications) < MaxPublications
+     /\ \E c \in Items, w \in Workers :
+          /\ jobs[c].state = "cancelled"
+          /\ jobs[c].lease > 0
+          /\ \A i \in Items \ {c} : jobs[i].state = "claimed" /\ jobs[i].owners = {w}
+          /\ jobs' = [i \in Items |-> IF i = c THEN jobs[i]
+                       ELSE [jobs[i] EXCEPT !.state = "publishing"]]
+          /\ publications' = Append(publications,
+               [items |-> Items, actor |-> w, base |-> Len(history),
+                leases |-> [i \in Items |-> jobs[i].lease],
+                attempts |-> [i \in Items |-> jobs[i].attempt], outcome |-> "pending"])
+          /\ UNCHANGED history
+
+\* The response was lost. Looking at just the tip can resubmit a landed item.
+TipOnly ==
+  \/ Next
+  \/ \E p \in DOMAIN publications :
+       /\ publications[p].outcome = "pending"
+       /\ publications[p].base < Len(history)
+       /\ history[Len(history)] # p
+       /\ Resolve(p, "rejected")
+
+\* A duplicate publication ID skips INSERT, then UPDATE attaches an item
+\* which was never in the original candidate.
+ReusedId ==
+  \/ Next
+  \/ \E p \in DOMAIN publications, i \in Items :
+       /\ publications[p].outcome = "pending"
+       /\ i \notin publications[p].items
+       /\ jobs[i].state = "claimed"
+       /\ jobs[i].owners = {publications[p].actor}
+       /\ jobs' = [jobs EXCEPT ![i].state = "publishing"]
+       /\ UNCHANGED <<publications, history>>
+
+\* Restrict the witness search to histories that stop moving once the
+\* integrator confirms. Any later tip must have arrived before confirmation.
+LateConfirmation ==
+  /\ Next
+  /\ (\E p \in DOMAIN publications : publications[p].outcome = "accepted")
+     => UNCHANGED history
+
+NeverRecovered ==
+  ~(\E p \in DOMAIN publications :
+     /\ publications[p].items = Items
+     /\ publications[p].outcome = "accepted"
+     /\ Landed(p)
+     /\ history[Len(history)] # p)
+=========================================================================

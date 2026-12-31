@@ -181,6 +181,9 @@ importers:
       '@cloudflare/oxlint-config':
         specifier: 0.4.0
         version: 0.4.0(oxlint@1.100.0)(tsrs@7.1.0)
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
       oxfmt:
         specifier: 0.85.0
         version: 0.85.0(@astrojs/compiler-rs@0.6.0)
@@ -196,6 +199,9 @@ importers:
       typescript:
         specifier: 7.1.2
         version: 7.1.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
 
   apps/web:
     dependencies:
@@ -234,6 +240,18 @@ importers:
       wrangler:
         specifier: 4.177.0
         version: 4.177.0(@types/node@26.6.12)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)))
+
+  specs:
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      tla-ts:
+        specifier: 0.0.37
+        version: 0.0.37
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
 
 packages:
 
@@ -1827,6 +1845,10 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@typescript/typescript6@6.0.2':
+    resolution: {integrity: sha512-mbCddXd+jm7hfx7w2YU64/Av4/NqqeG3GoRZgxPcgoTxYjhrcfJRw9ULch71SS4G+Q3bOXFhRvPqjguN0Hyp5w==}
+    hasBin: true
+
   '@ungap/structured-clone@1.4.1':
     resolution: {integrity: sha512-Xbfi8Fb8nlnv2fxnjYiTB2lBaeXxMK6v7n+mQsSAZ6F1I8GA8Bv5j01/rjIPswXU2tRL34ZdWBqMYDpGxPpNcA==}
 
@@ -2535,6 +2557,10 @@ packages:
   tinyps@0.5.2:
     resolution: {integrity: sha512-sYhvdbpuo2rGE7u/jPUMiZz4H2LCaOodUtRD9ot4DLNFQbr884g9zozoJnxLI+1r4hXqWkmdHUl8Yig2Rllxxw==}
 
+  tla-ts@0.0.37:
+    resolution: {integrity: sha512-VN0mEes+tftYaKNp2h7kZ/xN9NsfwzOVtyyK1M2SozQvsFVUZrJzjWv2KHgfT3bl0FUkAKzXhVYtn1r2aYA1LA==}
+    hasBin: true
+
   trim-lines@3.0.1:
     resolution: {integrity: sha512-kRj8B+YHZCc9kQYdWfJB2/oUl9rA99qbowYYBtr4ui4mZyAQ2JpvVBd/6U2YloATfqBhBTSMhTpgBHtU0Mf3Rg==}
 
@@ -2551,6 +2577,11 @@ packages:
 
   turbo@2.11.18:
     resolution: {integrity: sha512-5TQbihhOQGZQDBHqXR082w27+IwgoNSnC2Xg0+FMIS7vIoMVbLSbw1idmBh4jyquCXh1c027yBfUNwNsEocBVA==}
+    hasBin: true
+
+  typescript@6.0.3:
+    resolution: {integrity: sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==}
+    engines: {node: '>=14.17'}
     hasBin: true
 
   typescript@7.1.2:
@@ -3897,6 +3928,10 @@ snapshots:
   '@typescript/typescript-win32-x64@7.1.2':
     optional: true
 
+  '@typescript/typescript6@6.0.2':
+    dependencies:
+      '@typescript/old': typescript@6.0.3
+
   '@ungap/structured-clone@1.4.1': {}
 
   '@vitest/mocker@5.1.2(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))':
@@ -4724,6 +4759,10 @@ snapshots:
 
   tinyps@0.5.2: {}
 
+  tla-ts@0.0.37:
+    dependencies:
+      '@typescript/typescript6': 6.0.2
+
   trim-lines@3.0.1: {}
 
   trough@2.2.0: {}
@@ -4749,6 +4788,8 @@ snapshots:
       '@turbo/linux-arm64': 2.11.18
       '@turbo/windows-64': 2.11.18
       '@turbo/windows-arm64': 2.11.18
+
+  typescript@6.0.3: {}
 
   typescript@7.1.2:
     optionalDependencies:

@@ -1,0 +1,14 @@
+{
+  "name": "@land/specs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run --maxWorkers=1",
+    "typecheck": "tsc --noEmit --singleThreaded"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "tla-ts": "0.0.37",
+    "vitest": "5.1.2"
+  }
+}

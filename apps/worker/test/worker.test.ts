@@ -1,8 +1,6 @@
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
-
-const endpoint = new URL("https://land.test/mcp");
+import { connectMcp } from "./mcp-client";
 
 it("reports the Worker health", async () => {
   const response = await exports.default.fetch("https://land.test/health");
@@ -11,7 +9,7 @@ it("reports the Worker health", async () => {
 });
 
 it("rejects cross-origin MCP requests", async () => {
-  const response = await exports.default.fetch(endpoint, {
+  const response = await exports.default.fetch("https://land.test/mcp", {
     method: "POST",
     headers: { Origin: "https://other.test" },
   });
@@ -19,11 +17,7 @@ it("rejects cross-origin MCP requests", async () => {
 });
 
 it("discovers the read-only tool and checks D1 over MCP", async () => {
-  const client = new Client({ name: "land-test", version: "0.1.0" });
-  const transport = new StreamableHTTPClientTransport(endpoint, {
-    fetch: (url, init) => exports.default.fetch(url, init),
-  });
-  await client.connect(transport);
+  const client = await connectMcp((url, init) => exports.default.fetch(url, init));
   try {
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name)).toEqual(["land_status"]);

@@ -1,0 +1,135 @@
+----------------------------- MODULE Queue -----------------------------
+EXTENDS Naturals, Sequences, FiniteSets
+
+CONSTANTS Items, Workers, MaxAttempts, MaxLeases, MaxPublications
+VARIABLES jobs, publications, history
+vars == <<jobs, publications, history>>
+
+\* One team, repository and destination. All items start submitted.
+\* An attempt names an immutable source. Lease numbers never repeat per item.
+Init ==
+  /\ jobs = [i \in Items |->
+       [state |-> "queued", attempt |-> 1, owners |-> {}, lease |-> 0]]
+  /\ publications = <<>>
+  /\ history = <<>>
+
+Claim(i, w) ==
+  /\ jobs[i].state = "queued"
+  /\ jobs[i].lease < MaxLeases
+  /\ jobs' = [jobs EXCEPT ![i].state = "claimed",
+                         ![i].owners = @ \cup {w}, ![i].lease = @ + 1]
+  /\ UNCHANGED <<publications, history>>
+
+\* Expiration and voluntary release both invalidate the reservation.
+Return(i, state) ==
+  /\ jobs[i].state = "claimed"
+  /\ jobs' = [jobs EXCEPT ![i].state = state, ![i].owners = {}]
+  /\ UNCHANGED <<publications, history>>
+
+Cancel(i) ==
+  /\ jobs[i].state \in {"queued", "claimed"}
+  /\ jobs' = [jobs EXCEPT ![i].state = "cancelled", ![i].owners = {}]
+  /\ UNCHANGED <<publications, history>>
+
+Retry(i) ==
+  /\ jobs[i].state = "conflict"
+  /\ jobs[i].attempt < MaxAttempts
+  /\ jobs' = [jobs EXCEPT ![i].state = "queued", ![i].attempt = @ + 1]
+  /\ UNCHANGED <<publications, history>>
+
+\* A publication ID represents a specific candidate and the base it used.
+Start(batch, w, tokens) ==
+  /\ jobs' = [i \in Items |-> IF i \in batch
+              THEN [jobs[i] EXCEPT !.state = "publishing"] ELSE jobs[i]]
+  /\ publications' = Append(publications,
+      [items |-> batch, actor |-> w, leases |-> tokens, base |-> Len(history),
+       attempts |-> [i \in batch |-> jobs[i].attempt], outcome |-> "pending"])
+  /\ UNCHANGED history
+
+Begin ==
+  /\ Len(publications) < MaxPublications
+  /\ \E w \in Workers, batch \in SUBSET Items :
+       /\ batch # {}
+       /\ \A i \in batch : jobs[i].state = "claimed" /\ jobs[i].owners = {w}
+       /\ \E tokens \in [batch -> 1..MaxLeases] :
+            /\ \A i \in batch : tokens[i] = jobs[i].lease
+            /\ Start(batch, w, tokens)
+
+\* Git and Land are separate. Zero represents an unrelated fast-forward.
+Landed(p) == \E n \in DOMAIN history : history[n] = p
+
+Advance ==
+  /\ ~Landed(0)
+  /\ history' = Append(history, 0)
+  /\ UNCHANGED <<jobs, publications>>
+
+Push(p) ==
+  /\ publications[p].outcome = "pending"
+  /\ publications[p].base = Len(history)
+  /\ history' = Append(history, p)
+  /\ UNCHANGED <<jobs, publications>>
+
+Resolve(p, result) ==
+  /\ publications' = [publications EXCEPT ![p].outcome = result]
+  /\ jobs' = [i \in Items |-> IF i \in publications[p].items
+       THEN [jobs[i] EXCEPT !.state = IF result = "accepted" THEN "integrated" ELSE "queued",
+                            !.owners = {}]
+       ELSE jobs[i]]
+  /\ UNCHANGED history
+
+Finish(p) ==
+  /\ publications[p].outcome = "pending"
+  /\ \/ /\ Landed(p)
+        /\ Resolve(p, "accepted")
+     \/ /\ ~Landed(p)
+        /\ publications[p].base < Len(history)
+        /\ Resolve(p, "rejected")
+
+Done ==
+  /\ \A i \in Items :
+       \/ jobs[i].state \in {"cancelled", "integrated"}
+       \/ jobs[i].state = "conflict" /\ jobs[i].attempt = MaxAttempts
+  /\ UNCHANGED vars
+
+Next ==
+  \/ \E i \in Items :
+       \/ \E w \in Workers : Claim(i, w)
+       \/ Return(i, "queued")
+       \/ Return(i, "conflict")
+       \/ Cancel(i)
+       \/ Retry(i)
+  \/ Begin
+  \/ Advance
+  \/ \E p \in DOMAIN publications : Push(p) \/ Finish(p)
+  \/ Done
+
+Pending(i) == {p \in DOMAIN publications :
+  publications[p].outcome = "pending" /\ i \in publications[p].items}
+
+Exclusive ==
+  \A i \in Items :
+    /\ Cardinality(jobs[i].owners) =
+       (IF jobs[i].state \in {"claimed", "publishing"} THEN 1 ELSE 0)
+    /\ Cardinality(Pending(i)) = (IF jobs[i].state = "publishing" THEN 1 ELSE 0)
+
+CurrentLease ==
+  \A i \in Items : \A p \in Pending(i) :
+    /\ publications[p].leases[i] = jobs[i].lease
+    /\ publications[p].attempts[i] = jobs[i].attempt
+    /\ jobs[i].owners = {publications[p].actor}
+
+Commits(i) == {n \in DOMAIN history :
+  IF history[n] = 0 THEN FALSE ELSE i \in publications[history[n]].items}
+
+AtMostOnce == \A i \in Items : Cardinality(Commits(i)) <= 1
+
+Truthful ==
+  /\ \A p \in DOMAIN publications :
+       /\ publications[p].outcome = "accepted" => Landed(p)
+       /\ publications[p].outcome = "rejected" => ~Landed(p)
+  /\ \A i \in Items :
+       /\ (jobs[i].state = "integrated") =
+          (\E p \in DOMAIN publications :
+            publications[p].outcome = "accepted" /\ i \in publications[p].items)
+       /\ jobs[i].state = "cancelled" => Commits(i) = {}
+=========================================================================

@@ -10,7 +10,7 @@
     "exactOptionalPropertyTypes": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
-    "types": []
+    "types": ["node"]
   },
-  "include": ["oxlint.config.ts"]
+  "include": ["oxlint.config.ts", "oxlint.config.test.ts"]
 }
