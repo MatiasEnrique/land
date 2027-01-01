@@ -15,7 +15,7 @@ IDs y enumeraciones en `TEXT`. Fechas en `INTEGER`, segundos UTC dados por D1. C
 | `publication` | PK `(team_id, publication_id)`. `repo, target_ref, base_sha, candidate_sha, policy, started_by_grant_id, execution_id, items_json, started_at, outcome, finished_at?, finished_by_grant_id?, evidence?`.                                                               |
 | `receipt`     | PK `(team_id, grant_id, operation, idempotency_key)`. `input_hash, result_json, created_at, expires_at`. Solo resultados de escritura con campos permitidos.                                                                                                           |
 
-`webhook` guarda a lo sumo una fila por equipo y cola, con la dirección de su [aviso](queue.md). `reviewed_member` guarda una fila `(team_id, user_id)` por cada persona [cuyos cambios se revisan](teams.md). Las dos se borran con el equipo.
+`webhook` guarda a lo sumo una fila por equipo, con la dirección del [aviso](queue.md) al integrador, y `review_webhook` la del aviso al revisor. `reviewed_member` guarda una fila `(team_id, user_id)` por cada persona [cuyos cambios se revisan](teams.md). Las tres se borran con el equipo.
 
 Además de esas tablas, `attempt` guarda el `execution_id` de la última escritura que la tocó, como `publication`. Es la evidencia con la que el resto del lote reconoce lo que hizo esa misma ejecución. La migración de identidad agrega tres tablas propias de Land: `connection` ([conexiones](auth.md)), `authorization_request` (autorizaciones en espera del correo) y `rate_limit` ([límites](security.md)). También agrega dos triggers sobre los tokens de renovación del proveedor, que [terminan la conexión](auth.md) cuando el proveedor los revoca o los borra.
 
@@ -53,7 +53,7 @@ El reloj, la validación de membresía y las condiciones de estado pertenecen a 
 
 SQLite no permite modificar un `CHECK`. La migración `0003` copia `attempt` a una tabla con la restricción nueva, borra la anterior, renombra la copia y vuelve a crear los índices. La copia se referencia a sí misma con su nombre temporal, para que borrar la original no deje referencias rotas dentro de la transacción. Una migración así amplía los valores admitidos, de modo que el Worker anterior sigue funcionando sobre la tabla nueva.
 
-La migración `0005` la copia otra vez para agregar `queue` y `changes_requested`. Lo que ya existía queda en `merge`, que también es el valor por defecto para el Worker anterior, que no conoce la columna. Los recibos de `submit` se completan con esa cola, para que un reenvío siga devolviendo el resultado original.
+La migración `0005` la copia otra vez para agregar `queue` y `changes_requested`. Lo que ya existía queda en `merge`, que también es el valor por defecto para el Worker anterior, que no conoce la columna. Los recibos no cambian. `submit` completa con `merge` los que no dicen la cola, así que un reenvío funciona aunque el recibo sea del Worker anterior.
 
 ## Retención inicial
 

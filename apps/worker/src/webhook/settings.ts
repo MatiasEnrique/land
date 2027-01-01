@@ -9,14 +9,14 @@ import { parseAddress } from "./address";
 import { callWebhook } from "./call";
 
 const settings = z.object({ url: z.string() });
+const tables = { review: "review_webhook", merge: "webhook" } as const;
 
 /** The address of a queue, for the call itself. Never send it to a client. */
 export async function findWebhook(database: D1Database, teamId: string, queue: Queue) {
   const row = await createDb(database)
-    .selectFrom("webhook")
+    .selectFrom(tables[queue])
     .select("url")
     .where("team_id", "=", teamId)
-    .where("queue", "=", queue)
     .executeTakeFirst();
   return row?.url ?? null;
 }
@@ -54,9 +54,9 @@ export async function saveWebhook(
   const { userId, teamId } = administrator;
   // The call takes time. Check again in the write that the person still administers the team.
   const { numAffectedRows } = await sql`
-    insert into webhook (team_id, queue, url)
-    select ${teamId}, ${queue}, ${url.href} where ${administersTeam(userId, teamId)}
-    on conflict (team_id, queue) do update set url = excluded.url
+    insert into ${sql.table(tables[queue])} (team_id, url)
+    select ${teamId}, ${url.href} where ${administersTeam(userId, teamId)}
+    on conflict (team_id) do update set url = excluded.url
   `.execute(createDb(database));
   return numAffectedRows === 1n ? Response.json({ host: url.host }) : errorResponse("forbidden");
 }
@@ -69,9 +69,8 @@ export async function removeWebhook(
 ) {
   const { userId, teamId } = administrator;
   const { numDeletedRows } = await createDb(database)
-    .deleteFrom("webhook")
+    .deleteFrom(tables[queue])
     .where("team_id", "=", teamId)
-    .where("queue", "=", queue)
     .where(administersTeam(userId, teamId))
     .executeTakeFirstOrThrow();
   const allowed = numDeletedRows > 0n || (await isAdministrator(database, administrator));

@@ -99,10 +99,6 @@ create index "attempt_publication_idx" on "attempt" ("team_id", "publication_id"
 
 create index "attempt_ended_at_idx" on "attempt" ("ended_at") where "ended_at" is not null;
 
--- A receipt repeats the first result. Those of "submit" now say which queue the attempt entered.
-update "receipt" set "result_json" = json_set("result_json", '$.data.queue', 'merge')
-where "operation" = 'submit' and "result_json" ->> '$.ok' = 1;
-
 -- Whose changes need a review. The row stays if the person leaves, so coming back to the team
 -- does not skip it.
 create table "reviewed_member" (
@@ -111,18 +107,9 @@ create table "reviewed_member" (
   primary key ("team_id", "user_id")
 ) strict;
 
--- Each queue has its own address, because a different agent waits for it.
-create table "webhook_next" (
-  "team_id" text not null references "organization" ("id") on delete cascade,
-  "queue" text not null check ("queue" in ('review', 'merge')),
-  -- Whoever knows it can call it, like a password. Land only shows its host.
-  "url" text not null,
-  primary key ("team_id", "queue")
+-- Each queue has its own address, because a different agent waits for it. "webhook" keeps the one
+-- of the merge queue, so the previous Worker still works with this schema.
+create table "review_webhook" (
+  "team_id" text not null primary key references "organization" ("id") on delete cascade,
+  "url" text not null
 ) strict;
-
-insert into "webhook_next" ("team_id", "queue", "url")
-select "team_id", 'merge', "url" from "webhook";
-
-drop table "webhook";
-
-alter table "webhook_next" rename to "webhook";

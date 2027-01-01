@@ -266,6 +266,18 @@ it("reverts the second of two concurrent requests with the same key", async () =
   expect(await readTeam(author.teamId)).toHaveLength(2);
 });
 
+it("says merge when it replays a receipt from before the review queue", async () => {
+  const author = await joinTeam(await createTeam());
+  const key = { idempotency_key: crypto.randomUUID(), source_sha: newSha() };
+  const original = await sent(author, key);
+  await env.DB.prepare(
+    "update receipt set result_json = json_remove(result_json, '$.data.queue') where team_id = ?",
+  )
+    .bind(author.teamId)
+    .run();
+  expect(await sent(author, key)).toEqual({ ...original, queue: "merge" });
+});
+
 it("denies a removed member, including their previous receipt", async () => {
   const author = await joinTeam(await createTeam());
   const values = { idempotency_key: crypto.randomUUID(), source_sha: newSha() };

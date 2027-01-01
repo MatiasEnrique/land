@@ -33,7 +33,7 @@ Este documento resume las decisiones de producto. El [plan de implementación](d
 | Equipo              | Ver miembros, invitar, revocar acceso, elegir la política de commits, de quién se revisan los cambios y a quién avisar. |
 | Conectar MCP        | Copiar el endpoint común. Al autorizar el cliente, confirmar el equipo al que tendrá acceso.                            |
 
-La administración gestiona miembros y preferencias. Cualquier miembro vigente puede encolar, integrar y comunicar el resultado de un push sin un permiso adicional. Revisar y aprobar corresponde a la administración, para que nadie apruebe lo suyo si el equipo decidió revisarlo. El equipo decide quién ejecuta el integrador y el revisor. La [autorización OAuth](docs/specs/auth.md) vincula cada conexión con un equipo. Land debe funcionar con Claude Code, Codex CLI y Antigravity.
+La administración gestiona miembros y preferencias. Cualquier miembro vigente puede encolar, integrar y comunicar el resultado de un push sin un permiso adicional. Revisar y aprobar corresponde a la administración, para que un miembro no apruebe lo suyo cuando el equipo decidió revisarlo. El equipo decide quién ejecuta el integrador y el revisor. La [autorización OAuth](docs/specs/auth.md) vincula cada conexión con un equipo. Land debe funcionar con Claude Code, Codex CLI y Antigravity.
 
 ### Identidad
 

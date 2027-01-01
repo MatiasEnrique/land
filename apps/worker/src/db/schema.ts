@@ -128,7 +128,6 @@ interface ReviewedMemberTable {
 
 interface WebhookTable {
   team_id: string;
-  queue: Queue;
   url: string;
 }
 
@@ -144,5 +143,7 @@ export interface Database {
   publication: PublicationTable;
   receipt: ReceiptTable;
   reviewed_member: ReviewedMemberTable;
+  /** The address of the merge queue. */
   webhook: WebhookTable;
+  review_webhook: WebhookTable;
 }

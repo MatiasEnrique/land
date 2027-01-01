@@ -93,8 +93,8 @@ it("rejects what is already in the merge queue", async () => {
 });
 
 it("accepts the last second of a claim and rejects the exact second of its expiry", async () => {
-  const [last, expired] = [await startReview(), await startReview()];
   const results = await inOneSecond(async () => {
+    const [last, expired] = [await startReview(), await startReview()];
     await setClaimExpiry(last.reviewer.teamId, last.pair.attempt_id, 1);
     await setClaimExpiry(expired.reviewer.teamId, expired.pair.attempt_id, 0);
     return [await accept(last.reviewer, last.pair), await accept(expired.reviewer, expired.pair)];

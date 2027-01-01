@@ -27,6 +27,9 @@ export interface Submission {
   created: boolean;
 }
 
+/** A receipt from before the review queue does not say which queue the attempt entered. */
+type StoredSubmission = Omit<Submission, "queue"> & { queue?: Queue };
+
 /** Queue an exact version, or return the attempt that already holds it. */
 export async function submit(
   database: D1Database,
@@ -37,11 +40,12 @@ export async function submit(
   if (!isCanonicalRepo(repo) || !isBranchRef(sourceRef) || !isBranchRef(targetRef)) {
     return failure("invalid_input");
   }
-  return write<Submission>(database, actor, "submit", input, (executionId) =>
+  const result = await write<StoredSubmission>(database, actor, "submit", input, (executionId) =>
     retryOf === undefined
       ? firstAttempt(database, actor, input, executionId)
       : correction(database, actor, input, retryOf, executionId),
   );
+  return result.ok ? { ok: true, data: { queue: "merge", ...result.data } } : result;
 }
 
 function firstAttempt(

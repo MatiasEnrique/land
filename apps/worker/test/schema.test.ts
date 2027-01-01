@@ -9,7 +9,6 @@ import { finishPublish } from "../src/queue/finish-publish";
 import { list } from "../src/queue/list";
 import type { ListInput } from "../src/queue/list";
 import { purgeHistory } from "../src/queue/purge";
-import { failure } from "../src/queue/result";
 import { status } from "../src/queue/status";
 import { submit } from "../src/queue/submit";
 import { holdClaim, newSha, publishAttempts, queueAttempt, readAttempt } from "./queue-fixture";
@@ -141,20 +140,7 @@ it("puts what was already there in the merge queue when it adds the review queue
   await publishAttempts(author, [await queueAttempt(author)], false);
   await publishAttempts(author, [await queueAttempt(author)], true);
   const url = "https://hooks.example.com/secreto";
-  const receipt = `insert into receipt values (?, 'grant', ?, ?, 'hash', ?, 1, 2)`;
-  const submitted = { ok: true, data: { attempt_id: first, state: "queued", created: true } };
-  const released = { ok: true, data: { attempt_id: first, state: "queued" } };
-  const rejected = failure("invalid_retry");
-  await env.DB.batch([
-    env.DB.prepare("insert into webhook values (?, ?)").bind(author.teamId, url),
-    ...[
-      ["submit", "a", submitted],
-      ["submit", "b", rejected],
-      ["release", "a", released],
-    ].map(([operation, key, result]) =>
-      env.DB.prepare(receipt).bind(author.teamId, operation, key, JSON.stringify(result)),
-    ),
-  ]);
+  await env.DB.prepare("insert into webhook values (?, ?)").bind(author.teamId, url).run();
 
   const before = await readAttempts();
   await applyD1Migrations(env.DB, migrations);
@@ -165,14 +151,8 @@ it("puts what was already there in the merge queue when it adds the review queue
   );
   expect((await env.DB.prepare("pragma foreign_key_check").all()).results).toEqual([]);
   expect((await env.DB.prepare("select * from webhook").all()).results).toEqual([
-    { team_id: author.teamId, queue: "merge", url },
+    { team_id: author.teamId, url },
   ]);
-  const receipts = await env.DB.prepare(
-    "select result_json from receipt order by operation desc, idempotency_key",
-  ).all<{ result_json: string }>();
-  expect(`[${receipts.results.map((row) => row.result_json).join()}]`).toBe(
-    JSON.stringify([{ ok: true, data: { ...submitted.data, queue: "merge" } }, rejected, released]),
-  );
   await queueAttempt(author, { ...conflict, queue: "review", reason: "changes_requested" });
 });
 

@@ -24,8 +24,8 @@ export const isAvailable = sql<SqlBool>`(attempt.state = 'queued' or ${expired})
 export const effectiveState = sql<AttemptState>`iif(${expired}, 'queued', attempt.state)`;
 
 /**
- * Any member can integrate. Only the administration of the team reviews, so nobody takes their
- * own change out of review. Someone who stops administering it can only release their claims.
+ * Any member can integrate. Only the administration of the team reviews, so the members whose
+ * changes it reviews cannot approve them. Who stops administering it can only release its claims.
  */
 export function canWorkOn({ userId, teamId }: Actor) {
   return sql<SqlBool>`(attempt.queue = 'merge' or ${administersTeam(userId, teamId)})`;
