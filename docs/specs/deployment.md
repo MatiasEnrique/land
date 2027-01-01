@@ -91,20 +91,20 @@ Usar [.dev.vars y secretos de Workers](https://developers.cloudflare.com/workers
 
 Land escribe una línea JSON por petición, con `operation`, `result`, `duration_ms` y `requestId`. Todas las líneas de una petición comparten `requestId`. Verlas con `pnpm --filter @land/worker exec wrangler tail --env production`. La causa de un `503` está en otra línea de la misma petición:
 
-| `operation`                       | `result`          | Qué revisar                                                                                                            |
-| --------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `configuration`                   | `incomplete`      | Falta `RESEND_API_KEY` o `MAIL_FROM`, o `BETTER_AUTH_SECRET` tiene menos de 32 caracteres.                             |
-| `mail`                            | `failed`          | Resend rechazó el envío o no respondió en 10 segundos. Mirar su panel.                                                 |
-| `worker`, `identity`              | `database_failed` | Error de D1. Revisar el estado de Cloudflare, las migraciones y los límites del plan.                                  |
-| `worker`, `identity`              | `failed`          | Otro error. Después de cambiar el secreto, comprobar que se borraron las claves.                                       |
-| `webhook`                         | `failed`          | La dirección de un equipo no aceptó el aviso. No afecta a la cola. `rate_limited` indica que superó los 30 por minuto. |
-| `purge_identity`, `purge_history` | `database_failed` | La limpieza diaria no terminó. Cloudflare marca la ejecución como fallida y se repite al otro día.                     |
+| `operation`                       | `result`          | Qué revisar                                                                                                             |
+| --------------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `configuration`                   | `incomplete`      | Falta `RESEND_API_KEY` o `MAIL_FROM`, o `BETTER_AUTH_SECRET` tiene menos de 32 caracteres.                              |
+| `mail`                            | `failed`          | Resend rechazó el envío o no respondió en 10 segundos. Mirar su panel.                                                  |
+| `worker`, `identity`              | `database_failed` | Error de D1. Revisar el estado de Cloudflare, las migraciones y los límites del plan.                                   |
+| `worker`, `identity`              | `failed`          | Otro error. Después de cambiar el secreto, comprobar que se borraron las claves.                                        |
+| `webhook`                         | `failed`          | Una dirección de un equipo no aceptó el aviso. No afecta a la cola. `rate_limited` indica que superó los 30 por minuto. |
+| `purge_identity`, `purge_history` | `database_failed` | La limpieza diaria no terminó. Cloudflare marca la ejecución como fallida y se repite al otro día.                      |
 
 Los mensajes de las excepciones nunca se registran, porque pueden contener datos privados.
 
 ## Incidentes
 
-Ante una regresión, [volver a la versión compatible del Worker](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) y conservar D1. Una reversión del Worker no deshace pushes. Una versión que conoce la cola puede resolver las publicaciones pendientes. El Worker anterior a la cola las conserva y no puede resolverlas: antes de volver a esa versión, detener los integradores, y al regresar, empezar por la [recuperación](queue.md) de cada equipo. El Worker anterior a la migración `0003` responde `temporarily_unavailable` al leer un intento devuelto con `checks_failed`. La reserva y la publicación de los demás siguen funcionando. Ante pérdida de datos, suspender escrituras e integradores antes de [recuperar D1](https://developers.cloudflare.com/d1/reference/time-travel/). Revisar las bajas y autorizaciones posteriores al punto recuperado. Cada equipo contrasta sus candidatos con Git y evita repetir pushes que ya entraron. Reanudar tras reconciliar la cola y los accesos. Una máquina de integración apagada se recupera con el [procedimiento del equipo](queue.md), sin restaurar la base.
+Ante una regresión, [volver a la versión compatible del Worker](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) y conservar D1. Una reversión del Worker no deshace pushes. Una versión que conoce la cola puede resolver las publicaciones pendientes. El Worker anterior a la cola las conserva y no puede resolverlas: antes de volver a esa versión, detener los integradores, y al regresar, empezar por la [recuperación](queue.md) de cada equipo. El Worker anterior a la migración `0003` responde `temporarily_unavailable` al leer un intento devuelto con `checks_failed`. La reserva y la publicación de los demás siguen funcionando. El Worker anterior a la migración `0005` no conoce la cola de revisión: muestra esos intentos como disponibles, D1 rechaza publicarlos y los envíos nuevos entran sin revisión. Antes de volver a esa versión, avisar a los equipos que revisan y detener sus integradores. Ante pérdida de datos, suspender escrituras e integradores antes de [recuperar D1](https://developers.cloudflare.com/d1/reference/time-travel/). Revisar las bajas y autorizaciones posteriores al punto recuperado. Cada equipo contrasta sus candidatos con Git y evita repetir pushes que ya entraron. Reanudar tras reconciliar la cola y los accesos. Una máquina de integración apagada se recupera con el [procedimiento del equipo](queue.md), sin restaurar la base.
 
 ## Resultados
 

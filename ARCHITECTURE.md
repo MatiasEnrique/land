@@ -43,6 +43,7 @@ apps/
         access.ts            Condiciones SQL de membresía y autorización vigentes
         invitation.ts        Invitaciones desde el correo
         membership.ts        Pertenencia a un equipo, para la web
+        reviewed-members.ts  De quién se revisan los cambios
         signing-keys.ts      Claves públicas en memoria durante un minuto
         mail.ts              Textos de los correos y envío con Resend
         purge.ts             Limpieza de identidad
@@ -60,8 +61,8 @@ apps/
         purge.ts             Limpieza del historial
       webhook/
         address.ts           Direcciones que Land acepta llamar
-        call.ts              La llamada al integrador
-        settings.ts          La dirección de cada equipo
+        call.ts              La llamada al integrador o al revisor
+        settings.ts          Las direcciones de cada equipo
     migrations/              Migraciones SQL versionadas
     test/                    Pruebas de extremo a extremo y entre equipos
 docs/implementation.md       Entregas y criterios de aceptación
@@ -79,6 +80,7 @@ Organizamos la cola por caso de uso, siguiendo [Vertical Slice Architecture](htt
 | --------------------------------- | --------------------------------------- |
 | `submit`, `cancel`, `conflict`    | `submit.ts`, `cancel.ts`, `conflict.ts` |
 | `claim`, `renew`, `release`       | `claim.ts`, `renew.ts`, `release.ts`    |
+| `approve`                         | `approve.ts`                            |
 | `begin_publish`, `finish_publish` | `begin-publish.ts`, `finish-publish.ts` |
 | `list`, `status`                  | `list.ts`, `status.ts`                  |
 
@@ -89,7 +91,7 @@ Organizamos la cola por caso de uso, siguiendo [Vertical Slice Architecture](htt
 
 Las operaciones no se llaman entre sí para ejecutar partes de otra transición. Compartir la condición de reserva vigente en `claim-conditions.ts`, el acceso autorizado en `auth/access.ts` y la escritura del recibo en `db/receipts.ts`. Así, renovar y publicar usan el mismo criterio de vencimiento sin duplicar la máquina de estados en TypeScript.
 
-Una operación tampoco avisa al integrador. `mcp.ts` informa que `submit` creó un intento e `index.ts` hace la llamada sin demorar la respuesta.
+Una operación tampoco avisa al integrador ni al revisor. `mcp.ts` informa que un cambio entró a una cola, por `submit` o `approve`, e `index.ts` hace la llamada sin demorar la respuesta.
 
 Preferimos funciones pequeñas, imports directos y nombres del producto. Evitar `utils.ts`, `common.ts`, archivos de reexportación, repositorios genéricos y contenedores de inyección. Extraer una pieza cuando tenga un significado propio y baste un nombre preciso para encontrarla.
 
@@ -114,18 +116,18 @@ La [regla de imports](https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-res
 1. Al autorizar el MCP, el usuario elige un equipo al que pertenece. Vincular ese equipo al [consentimiento de Better Auth](https://better-auth.com/docs/plugins/oauth-provider/sign-in-flow). Cambiar de equipo en la web conserva las autorizaciones previas en su equipo original. Exigir [correo verificado para aceptar invitaciones](https://better-auth.com/docs/plugins/organization).
 2. Configurar un origen público fijo. Validar el host, verificar `Origin` cuando esté presente y usar el [recurso MCP exacto](https://modelcontextprotocol.io/specification/latest/basic/authorization) como audiencia. Verificar emisor, vigencia y autenticidad con el [adaptador MCP de Better Auth](https://better-auth.com/docs/plugins/mcp). Reservar la sesión de navegador para la web.
 3. Construir el actor por petición. Verificar que siguen vigentes su membresía y la autorización específica del cliente. [Borrar el consentimiento no invalida los tokens emitidos](https://better-auth.com/docs/plugins/oauth-provider/clients). Una baja debe invalidar también el acceso anterior si la persona vuelve a entrar al equipo.
-4. Todos los miembros pueden usar la cola e informar el resultado de una publicación. No hay un rol especial de integrador. Solo el autor cancela o corrige su intento. Vincular la reserva a la autorización concreta para distinguir dos integradores del mismo usuario.
+4. Todos los miembros pueden usar la cola e informar el resultado de una publicación. No hay un rol especial de integrador. Revisar exige administrar el equipo, con `administersTeam` en la misma escritura. Solo el autor cancela o corrige su intento. Vincular la reserva a la autorización concreta para distinguir dos integradores del mismo usuario.
 5. Filtrar cada lectura y escritura por el equipo del actor, incluidos los reenvíos, cursores y búsquedas por ID. En una mutación, comprobar la autorización vigente en la misma escritura que modifica la cola. Así, si la revocación se confirmó primero, la operación falla. Una referencia ajena se trata igual que una inexistente.
 
 ## Datos mínimos
 
 El [esquema de D1](docs/specs/database.md) añade tres tablas de cola a las de identidad. Las claves únicas y relaciones entre filas de la cola incluyen `team_id`. Las claves foráneas compuestas impiden cruces al escribir. Las consultas deben aislar las lecturas por separado.
 
-| Tabla         | Datos y restricciones                                                                                                                                                                                                                                              |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `attempt`     | Identidad de implementación e intento, autor, repositorio, destino, ref y SHA de origen, fechas, estado, reserva actual y publicación. Un índice único parcial permite un solo intento activo por implementación. Un intento en conflicto admite un único sucesor. |
-| `publication` | ID, destino, base esperada, SHA candidato, conjunto exacto de intentos y reservas, integrador y resultado. El contenido del candidato queda fijo después de la autorización.                                                                                       |
-| `receipt`     | Equipo, autorización, operación, clave de solicitud, huella de la entrada normalizada y resultado mínimo estable. Restricción única sobre el ámbito y la clave.                                                                                                    |
+| Tabla         | Datos y restricciones                                                                                                                                                                                                                                                    |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `attempt`     | Identidad de implementación e intento, autor, repositorio, destino, ref y SHA de origen, fechas, cola, estado, reserva actual y publicación. Un índice único parcial permite un solo intento activo por implementación. Un intento en conflicto admite un único sucesor. |
+| `publication` | ID, destino, base esperada, SHA candidato, conjunto exacto de intentos y reservas, integrador y resultado. El contenido del candidato queda fijo después de la autorización.                                                                                             |
+| `receipt`     | Equipo, autorización, operación, clave de solicitud, huella de la entrada normalizada y resultado mínimo estable. Restricción única sobre el ámbito y la clave.                                                                                                          |
 
 El primer envío genera el ID de implementación. Un índice único parcial por equipo, repositorio, destino y SHA evita duplicar un intento activo o integrado. Una corrección copia la identidad del intento en conflicto y conserva su fecha original. La cola la muestra con prioridad para el siguiente lugar libre. Agregar trabajo voluntariamente exige cancelar y crear otra implementación. Listar por cursor con desempate por ID, con índices para equipo y para equipo, repositorio y destino.
 

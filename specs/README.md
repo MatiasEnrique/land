@@ -16,14 +16,17 @@ El modelo abstrae las reservas y la publicación en un solo paso de cierre. El m
 
 [Queue.tla](Queue.tla) describe una cola de un equipo, repositorio y destino. Cada implementación empieza encolada. El número de intento representa una versión inmutable y el de reserva distingue dos asignaciones incluso si las toma la misma persona. El vencimiento se modela como una liberación. Una corrección de conflicto incrementa el intento.
 
+`Reviewed` es el conjunto de implementaciones cuyo autor necesita revisión. Empiezan en la cola `review` y pasan a `merge` con `Approve`, que termina la reserva del revisor y anota el intento aprobado. Una corrección vuelve a la cola de entrada. El permiso para aprobar queda fuera del modelo.
+
 La autorización en Land, el push y la confirmación son tres acciones distintas. El historial de Git crece por fast-forward. Cada ID positivo representa un candidato vinculado a una base y un conjunto de intentos. El cero representa un avance externo. Demorar la confirmación permite explorar la pérdida de respuesta. `Refuse` registra el rechazo definitivo del único envío cuando el destino todavía está en la base. Un timeout deja abierta la posibilidad de que el push entre. Solo se puede devolver el lote a la cola ante un rechazo definitivo o cuando la rama avanzó sin incluir al candidato.
 
-| Perfil                 | Implementaciones | Integradores | Intentos por implementación | Reservas por implementación | Publicaciones en total |
-| ---------------------- | ---------------- | ------------ | --------------------------- | --------------------------- | ---------------------- |
-| [Queue.cfg](Queue.cfg) | 2                | 2            | 2                           | 2                           | 2                      |
-| [Batch.cfg](Batch.cfg) | 3                | 2            | 1                           | 1                           | 2                      |
+| Perfil                   | Implementaciones    | Integradores | Intentos por implementación | Reservas por implementación | Publicaciones en total |
+| ------------------------ | ------------------- | ------------ | --------------------------- | --------------------------- | ---------------------- |
+| [Queue.cfg](Queue.cfg)   | 2                   | 2            | 2                           | 2                           | 2                      |
+| [Batch.cfg](Batch.cfg)   | 3                   | 2            | 1                           | 1                           | 2                      |
+| [Review.cfg](Review.cfg) | 2, una con revisión | 2            | 2                           | 4                           | 1                      |
 
-Estos límites mantienen barata la exploración de todos los órdenes posibles dentro de cada perfil. Ambos admiten un avance externo. El tamaño de lote del producto es independiente de estos valores.
+Estos límites mantienen barata la exploración de todos los órdenes posibles dentro de cada perfil. Todos admiten un avance externo. El tamaño de lote del producto es independiente de estos valores.
 
 ### Qué se comprueba
 
@@ -31,8 +34,9 @@ Estos límites mantienen barata la exploración de todos los órdenes posibles d
 - `CurrentLease` vincula cada publicación con la reserva, el intento y el integrador vigentes.
 - `AtMostOnce` cuenta apariciones de cada implementación en el historial de Git, incluso si pasaron por publicaciones distintas.
 - `Truthful` contrasta los resultados registrados con el historial y verifica que una implementación cancelada no haya entrado.
+- `ReviewedFirst` exige que cada intento publicado de un autor con revisión tenga su propia aprobación.
 
-[Scenarios.tla](Scenarios.tla) agrega cinco errores deliberados. Las [pruebas](queue.test.ts) exigen que cada uno viole la propiedad esperada. Un error de sintaxis o del evaluador hace fallar la prueba.
+[Scenarios.tla](Scenarios.tla) agrega siete errores deliberados. Las [pruebas](queue.test.ts) exigen que cada uno viole la propiedad esperada. Un error de sintaxis o del evaluador hace fallar la prueba.
 
 | Variante        | Error que debe detectar                                                             |
 | --------------- | ----------------------------------------------------------------------------------- |
@@ -41,27 +45,33 @@ Estos límites mantienen barata la exploración de todos los órdenes posibles d
 | `ReusedId`      | Un segundo pedido agrega otro intento a una publicación existente.                  |
 | `TipOnly`       | Se confunde un avance posterior con un rechazo y la implementación entra dos veces. |
 | `TimeoutReject` | Se toma un timeout como rechazo definitivo aunque el push todavía puede entrar.     |
+| `SkipReview`    | La reserva del revisor se usa para publicar sin aprobación.                         |
+| `KeepApproval`  | Una corrección hereda la aprobación de la versión anterior.                         |
 
-Dos pruebas adicionales buscan ejecuciones válidas refutando las siguientes afirmaciones.
+Tres pruebas adicionales buscan ejecuciones válidas refutando las siguientes afirmaciones.
 
 - `NeverRecovered` permite comprobar que entra el lote completo, avanza la rama y después se confirma el lote. La búsqueda impide que la rama avance tras la confirmación.
 - `NeverReclaimed` permite comprobar que tras un rechazo definitivo se puede volver a reservar con un ID nuevo aunque la base siga igual.
+- `NeverReviewedTwice` permite comprobar que un cambio aprobado, devuelto, corregido y aprobado otra vez llega a integrarse.
 
 ## Correspondencia con D1 y Git
 
 Las pruebas de la implementación reproducen cada error con el almacenamiento real. La parte de Git queda a cargo del integrador del equipo y se ensaya en [integrator.test.ts](../apps/worker/test/integrator.test.ts) con un remoto temporal.
 
-| Escenario        | Prueba en `apps/worker/`                                                                                     |
-| ---------------- | ------------------------------------------------------------------------------------------------------------ |
-| `StaleInsert`    | `src/queue/submit.test.ts`, bloque `Submission.tla`                                                          |
-| `ReplaceAuthor`  | `src/queue/submit.test.ts`, bloque `Submission.tla`                                                          |
-| `StaleClaim`     | `src/queue/begin-publish.test.ts`, reserva 50 de 100 sustituida por la misma conexión                        |
-| `PartialBatch`   | `src/queue/begin-publish.test.ts`, cancelar B antes de autorizar A, B y C                                    |
-| `ReusedId`       | `src/queue/begin-publish.test.ts`, otro lote con un ID de publicación existente                              |
-| `TipOnly`        | `test/integrator.test.ts`, la rama avanza después del push y el candidato se confirma por ascendencia        |
-| `TimeoutReject`  | `test/integrator.test.ts`, una publicación sin evidencia sigue pendiente hasta que el remoto avanza sin ella |
-| `NeverRecovered` | `test/integrator.test.ts`, otra conexión confirma el lote sin repetir el push                                |
-| `NeverReclaimed` | `test/integrator.test.ts`, tras un rechazo definitivo se exige una reserva y una publicación nuevas          |
+| Escenario            | Prueba en `apps/worker/`                                                                                     |
+| -------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `StaleInsert`        | `src/queue/submit.test.ts`, bloque `Submission.tla`                                                          |
+| `ReplaceAuthor`      | `src/queue/submit.test.ts`, bloque `Submission.tla`                                                          |
+| `StaleClaim`         | `src/queue/begin-publish.test.ts`, reserva 50 de 100 sustituida por la misma conexión                        |
+| `PartialBatch`       | `src/queue/begin-publish.test.ts`, cancelar B antes de autorizar A, B y C                                    |
+| `ReusedId`           | `src/queue/begin-publish.test.ts`, otro lote con un ID de publicación existente                              |
+| `TipOnly`            | `test/integrator.test.ts`, la rama avanza después del push y el candidato se confirma por ascendencia        |
+| `TimeoutReject`      | `test/integrator.test.ts`, una publicación sin evidencia sigue pendiente hasta que el remoto avanza sin ella |
+| `NeverRecovered`     | `test/integrator.test.ts`, otra conexión confirma el lote sin repetir el push                                |
+| `NeverReclaimed`     | `test/integrator.test.ts`, tras un rechazo definitivo se exige una reserva y una publicación nuevas          |
+| `SkipReview`         | `src/queue/begin-publish.test.ts`, un lote con un cambio que sigue en revisión                               |
+| `KeepApproval`       | `src/queue/submit.test.ts`, la corrección de una versión aprobada vuelve a revisarse                         |
+| `NeverReviewedTwice` | `test/tools.test.ts`, un cambio con revisión desde el envío hasta la integración                             |
 
 ## Alcance
 

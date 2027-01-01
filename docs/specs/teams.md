@@ -18,9 +18,10 @@ Usar los métodos de organización del cliente de Better Auth detrás de la web.
 | Revocar invitación | `team_id` e ID de invitación           | Administración. Invalidar el enlace pendiente. Si la persona ya respondió, `invitation_unavailable`.                                                |
 | Retirar miembro    | `team_id, membership_id`               | Administración. Impedir quitar al último propietario. Invalidar acceso en la misma operación lógica. Si ya no está en el equipo, `not_found`.       |
 | Cambiar política   | `team_id, policy`                      | Administración. Solo `squash` o `preserve`. Mostrar el resultado persistido.                                                                        |
-| Cambiar el aviso   | `team_id, url`                         | Administración. Una [dirección por equipo](#aviso-al-integrador). Mostrar solo su sitio.                                                            |
+| Elegir revisiones  | `team_id, user_id`                     | Administración. Marcar [de quién se revisan los cambios](#revisión).                                                                                |
+| Cambiar un aviso   | `team_id, queue, url`                  | Administración. Una [dirección por cola](#avisos). Mostrar solo su sitio.                                                                           |
 
-La administración del equipo es independiente del uso del MCP. Un miembro ordinario puede ejecutar cualquiera de las diez herramientas respetando la identidad del autor y la reserva correspondiente. El equipo despliega y reinicia sus propios integradores. Ninguna pantalla designa a un integrador ni solicita acceso a GitHub.
+La administración del equipo es independiente del uso del MCP, salvo para revisar. Un miembro ordinario puede ejecutar las demás herramientas respetando la identidad del autor y la reserva correspondiente. Solo la administración reserva en la cola de revisión y aprueba. El equipo despliega y reinicia sus propios integradores. Ninguna pantalla designa a un integrador ni solicita acceso a GitHub.
 
 ## Preferencias y bajas
 
@@ -35,9 +36,24 @@ La administración del equipo es independiente del uso del MCP. Un miembro ordin
 - Quitar de los nombres de equipo los caracteres de control y de dirección de escritura, que pueden disfrazar el texto de al lado.
 - Un ID de miembro o de invitación de otro equipo recibe la misma respuesta que uno inexistente.
 
-## Aviso al integrador
+## Revisión
 
-La administración puede cargar la dirección que Land llama [cuando entra un cambio](queue.md). Cambia una configuración del equipo y por eso no está en el MCP. El Worker expone `/api/teams/{id}/webhook`:
+La administración marca a las personas cuyos cambios pasan por la [cola de revisión](queue.md). Un equipo nuevo no tiene a nadie marcado. El Worker expone la lista completa y un recurso por persona:
+
+| Petición                                            | Resultado                                                             |
+| --------------------------------------------------- | --------------------------------------------------------------------- |
+| `GET /api/teams/{id}/reviewed-members`              | `{user_ids}`, con las personas marcadas.                              |
+| `PUT /api/teams/{id}/reviewed-members/{user_id}`    | `204`, también si ya estaba. `not_found` si no es miembro del equipo. |
+| `DELETE /api/teams/{id}/reviewed-members/{user_id}` | `204`, también si no estaba.                                          |
+
+- Quien no administra el equipo recibe `forbidden`, también al leer la lista.
+- La marca vale para los próximos envíos. Lo que ya está en una cola sigue su curso.
+- La marca queda si la persona se va. Salir del equipo y volver no evita la revisión. Se borra con el equipo o con la cuenta.
+- Al invitar a alguien, no hay forma de marcarlo antes de que acepte. Lo que encole hasta que se lo marque entra directo a la cola de integración.
+
+## Avisos
+
+La administración puede cargar la dirección que Land llama [cuando entra un cambio](queue.md) en cada cola, una para el revisor y otra para el integrador. Cambia una configuración del equipo y por eso no está en el MCP. El Worker expone `/api/teams/{id}/webhooks/{queue}`, con `review` o `merge`:
 
 | Método   | Entrada | Resultado                                                                              |
 | -------- | ------- | -------------------------------------------------------------------------------------- |
@@ -47,7 +63,7 @@ La administración puede cargar la dirección que Land llama [cuando entra un ca
 
 - Quien no administra el equipo recibe `forbidden`, igual que ante un equipo que no existe. El permiso se comprueba antes de llamar y otra vez en la escritura, porque la llamada puede demorar.
 - Una dirección que no cumple [las reglas](security.md) devuelve `invalid_input`. Una que no responde con un `2xx` devuelve `webhook_failed`. En los dos casos se conserva la anterior.
-- La dirección es del equipo y sigue activa si se va quien la cargó. Al retirar a una persona que administraba el integrador, conviene reemplazarla.
+- Las direcciones son del equipo y siguen activas si se va quien las cargó. Al retirar a una persona que administraba el integrador o el revisor, conviene reemplazar la suya.
 
 ## Aceptación
 
@@ -56,3 +72,4 @@ La administración puede cargar la dirección que Land llama [cuando entra un ca
 - **T3.** Cambiar de política entre dos reservas. Verificar el valor de cada una, rechazar el lote mixto y conservar su estado.
 - **T4.** Retirar y volver a invitar a la misma persona. Las credenciales previas siguen inválidas. La cola no pierde intentos ni publicaciones.
 - **T5.** Cargar, reemplazar y quitar el aviso. Denegarlo a un miembro y a otro equipo sin llamar a nadie. Perder la administración durante la llamada de prueba no guarda nada. Ninguna respuesta contiene la dirección completa.
+- **T6.** Marcar y desmarcar a una persona. Denegarlo a un miembro, que no puede quitarse la marca, y a la administración de otro equipo. Rechazar a quien no es miembro. Retirar y volver a invitar a la misma persona conserva la marca. Cada cola llama solo a su dirección.

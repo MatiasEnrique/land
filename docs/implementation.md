@@ -15,12 +15,14 @@ Empezá por [el flujo de producto](../LAND.md), [el mapa del código](../ARCHITE
 | 4 · Publicación y recuperación | D3, D4, Q4–Q6, M1 y M2 pasan. La [prueba del integrador](../apps/worker/test/integrator.test.ts) usa un remoto Git temporal.                                            |
 | Web · Pantallas de cuenta      | W1–W5 pasan contra el Worker local en Chromium, a 360 y 1280 píxeles. Las páginas publicadas cargan sin errores. Falta probar otros navegadores y lectores de pantalla. |
 | Aviso y controles fallidos     | Q7, T5, S5 y W5 pasan con D1 local y Chromium.                                                                                                                          |
+| Cola de revisión               | Q8, T6 y W6 pasan con D1 local, el modelo y Chromium.                                                                                                                   |
 | 5 · Instalación de ensayo      | S4 y [P1–P4](specs/deployment.md) pasan. El correo, el acceso, la cola y la revocación se probaron en producción.                                                       |
 
 ## Qué está decidido
 
 - Un Worker, Astro estático y D1 con Kysely. Una organización de Better Auth por equipo, invitaciones por Resend y un endpoint MCP por instalación. OAuth asocia cada conexión a un equipo.
 - Cualquier miembro vigente puede integrar. Cada equipo opera y reinicia su integrador, administra Git y decide sus controles de calidad. Land confía en el resultado informado. No almacena código ni credenciales de Git, no registra repositorios y no necesita acceso a GitHub.
+- El equipo elige de quién se revisan los cambios. Esos intentos esperan en otra cola hasta que los aprueba la administración. Land no guarda el informe de la revisión.
 - Un envío fija el SHA. Repetir la misma versión en un equipo, repositorio y destino conserva la implementación y su autor. Solo una corrección de conflicto hereda identidad y prioridad. Cancelar y volver a encolar inicia trabajo nuevo.
 - Se recomienda un integrador con hasta tres implementaciones simultáneas. El equipo decide la concurrencia. El límite por publicación acota el tamaño de una solicitud, independientemente del número de integradores.
 
@@ -31,12 +33,12 @@ Cada documento termina con casos de aceptación. Si cambia una regla, actualizá
 | Especificación                      | Pregunta que resuelve                                                    | Casos |
 | ----------------------------------- | ------------------------------------------------------------------------ | ----- |
 | [Acceso y OAuth](specs/auth.md)     | ¿Cómo se conecta y se revoca cada cliente?                               | A1–A4 |
-| [Equipos](specs/teams.md)           | ¿Quién administra miembros y preferencias?                               | T1–T5 |
+| [Equipos](specs/teams.md)           | ¿Quién administra miembros y preferencias?                               | T1–T6 |
 | [Almacenamiento](specs/database.md) | ¿Qué se guarda y cómo se evita una escritura parcial?                    | D1–D4 |
-| [MCP](specs/mcp.md)                 | ¿Qué recibe y devuelve cada una de las diez herramientas?                | M1–M4 |
-| [Cola](specs/queue.md)              | ¿Qué cambia de estado, quién puede cambiarlo y cómo se recupera un push? | Q1–Q7 |
+| [MCP](specs/mcp.md)                 | ¿Qué recibe y devuelve cada una de las once herramientas?                | M1–M4 |
+| [Cola](specs/queue.md)              | ¿Qué cambia de estado, quién puede cambiarlo y cómo se recupera un push? | Q1–Q8 |
 | [Seguridad](specs/security.md)      | ¿Qué se valida, se limita y se excluye de los registros?                 | S1–S5 |
-| [Web](specs/web.md)                 | ¿Qué ve el usuario desde la invitación hasta el consentimiento?          | W1–W5 |
+| [Web](specs/web.md)                 | ¿Qué ve el usuario desde la invitación hasta el consentimiento?          | W1–W6 |
 | [Despliegue](specs/deployment.md)   | ¿Cómo se instala, prueba, actualiza y recupera una instancia?            | P1–P4 |
 
 ## Parámetros
@@ -46,6 +48,7 @@ Mantener cada valor en el módulo responsable y documentar cualquier cambio. No 
 | Parámetro                               | Valor                                                        |
 | --------------------------------------- | ------------------------------------------------------------ |
 | Reserva y renovación sugerida           | 5 minutos de vigencia, renovar cada 2 minutos                |
+| Reserva de una revisión                 | 1 hora                                                       |
 | Intentos por publicación                | 1 a 100. Probar 1, 3, 100 y el rechazo de 101                |
 | Tamaño de página                        | 25 por defecto, máximo 100                                   |
 | Reenvío de una escritura                | 24 horas por conexión, operación y clave                     |

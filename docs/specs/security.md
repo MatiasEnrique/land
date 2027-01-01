@@ -4,21 +4,23 @@
 
 Land confía en los informes de Git de los miembros actuales del equipo. Cualquier miembro puede actuar como integrador y declarar el resultado de una publicación. Un informe falso puede dejar la cola en desacuerdo con Git. La protección de la rama y las credenciales de publicación quedan en manos del equipo.
 
+La [cola de revisión](queue.md) ordena el trabajo del equipo y no protege el repositorio. Una persona marcada no puede aprobar sus cambios ni sacarlos de la revisión en Land, pero nada le impide hacer push a la rama si el remoto se lo permite, ni que otro miembro encole el mismo trabajo en su nombre. Para exigir la revisión, proteger la rama de destino y dar ese permiso solo al integrador.
+
 ## Fronteras
 
-- **Equipo.** Resolver la identidad desde la conexión, comprobar su membresía original y filtrar por equipo en cada consulta, incluidos recibos y cursores. Comprobar acceso dentro de la misma escritura condicional. Un ID de otro equipo se trata como desconocido. En el equipo, solo el autor cancela o corrige y solo la conexión titular utiliza una reserva.
+- **Equipo.** Resolver la identidad desde la conexión, comprobar su membresía original y filtrar por equipo en cada consulta, incluidos recibos y cursores. Comprobar acceso dentro de la misma escritura condicional. Un ID de otro equipo se trata como desconocido. En el equipo, solo el autor cancela o corrige, solo la conexión titular utiliza una reserva y solo la administración reserva en la cola de revisión y aprueba. El rol se comprueba en la misma escritura.
 - **HTTP.** Fijar `LAND_ORIGIN` por entorno. Validar host y el encabezado `Origin` cuando esté presente. Permitir clientes de terminal sin `Origin` con bearer válido. Aplicar las protecciones de sesión y CSRF de Better Auth a la web. Exigir `Origin` en toda escritura que use la cookie, porque los navegadores siempre lo envían. Usar cookies `HttpOnly` y `Secure` en HTTPS, sin acceso desde otros dominios. No aceptar tokens MCP en la URL. Respetar los métodos y tipos de contenido del [transporte MCP](https://modelcontextprotocol.io/specification/latest/basic/transports).
 - **Acceso público.** Responder `401` con desafío para token ausente, revocado o inválido, `403` para origen rechazado o membresía inválida con identidad vigente, `405` para método no admitido, `413` por tamaño, `429` con `Retry-After` al superar el límite y `503` ante indisponibilidad previa al protocolo. Evitar redirecciones de MCP al inicio de sesión web.
 - **Navegador.** Proteger estáticos y respuestas dinámicas con CSP compatible con los scripts de Astro, `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy: no-referrer` y `Strict-Transport-Security` de un año. Usar `Cache-Control: no-store` para respuestas privadas. Tratar nombres externos como texto, nunca como HTML ni instrucciones. Limitar el retorno desde invitaciones y acceso por correo a rutas locales previstas.
 
 ## Llamadas salientes
 
-Land solo llama a Resend y a la dirección del [aviso al integrador](queue.md), que elige la administración de cada equipo.
+Land solo llama a Resend y a las direcciones de los [avisos](queue.md) al revisor y al integrador, que elige la administración de cada equipo.
 
 - Aceptar únicamente `https`, por nombre de dominio y en su puerto habitual, de hasta 2048 caracteres. Rechazar direcciones IP, nombres sin dominio, credenciales y el propio Land. Una instalación local también puede llamar a `localhost`. Desde Cloudflare, el Worker no llega a redes privadas.
 - No seguir redirecciones, porque su destino no se comprobó. Descartar la respuesta: la administración solo sabe si aceptó la llamada.
-- La dirección suele incluir un secreto y cualquiera que la conozca puede llamar. Tratarla como una contraseña. Guardarla en D1 con el mismo cuidado que las sesiones, y no mostrarla en la web ni en los registros. Su filtración permite despertar al integrador, no leer ni cambiar la cola.
-- El aviso lleva el repositorio y la rama de destino a un tercero que eligió el equipo. No incluye autores, IDs ni SHA. Land no lo firma. Quien lo recibe debe tratarlo como un aviso y consultar la cola con su propia conexión.
+- La dirección suele incluir un secreto y cualquiera que la conozca puede llamar. Tratarla como una contraseña. Guardarla en D1 con el mismo cuidado que las sesiones, y no mostrarla en la web ni en los registros. Su filtración permite despertar al integrador o al revisor, no leer ni cambiar la cola.
+- El aviso lleva la cola, el repositorio y la rama de destino a un tercero que eligió el equipo. No incluye autores, IDs ni SHA. Land no lo firma. Quien lo recibe debe tratarlo como un aviso y consultar la cola con su propia conexión.
 
 ## Registro OAuth
 
@@ -47,8 +49,8 @@ Leer como máximo 64 KiB por solicitud MCP o de registro, incluso sin `Content-L
 | Enlaces de acceso          | 20 cada 15 minutos | Red           |
 | Invitaciones               | 5 cada 15 minutos  | Destinatario  |
 | Invitaciones               | 20 cada 15 minutos | Persona       |
-| Cambios del aviso          | 10 por minuto      | Persona       |
-| Avisos al integrador       | 30 por minuto      | Equipo        |
+| Cambios de los avisos      | 10 por minuto      | Persona       |
+| Avisos                     | 30 por minuto      | Equipo y cola |
 
 Una red es una dirección IPv4 o los primeros 64 bits de una IPv6, porque quien tiene una IPv6 puede elegir los demás. Las invitaciones usan otro contador para que invitar a alguien no le impida entrar. El permiso para invitar se comprueba antes de contar.
 
