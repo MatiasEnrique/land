@@ -53,7 +53,7 @@ El reloj, la validación de membresía y las condiciones de estado pertenecen a 
 
 SQLite no permite modificar un `CHECK`. La migración `0003` copia `attempt` a una tabla con la restricción nueva, borra la anterior, renombra la copia y vuelve a crear los índices. La copia se referencia a sí misma con su nombre temporal, para que borrar la original no deje referencias rotas dentro de la transacción. Una migración así amplía los valores admitidos, de modo que el Worker anterior sigue funcionando sobre la tabla nueva.
 
-La migración `0005` la copia otra vez para agregar `queue` y `changes_requested`. Lo que ya existía queda en `merge`, que también es el valor por defecto para el Worker anterior, que no conoce la columna. Los recibos no cambian. `submit` completa con `merge` los que no dicen la cola, así que un reenvío funciona aunque el recibo sea del Worker anterior.
+La migración `0005` la copia otra vez para agregar `queue` y `changes_requested`. Lo que ya existía queda en `merge`, que también es el valor por defecto para el Worker anterior, que no conoce la columna. Los recibos no cambian, porque un resultado solo nombra la cola cuando es `review`.
 
 ## Retención inicial
 

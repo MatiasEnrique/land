@@ -131,7 +131,7 @@ it("calls the reviewer when a change waits for a review and the integrator when 
   expect(calls).toEqual([{ url, body: queued }]);
 
   expect((await owner.request(setting, { method: "DELETE" })).status).toBe(204);
-  expect(await submit(author)).toMatchObject({ ok: true, data: { queue: "merge" } });
+  expect(await submit(author)).not.toHaveProperty("data.queue");
 });
 
 it("queues the change before the address answers, and also if it fails", async () => {

@@ -103,7 +103,6 @@ const cases: Record<string, ToolCase> = {
     data: {
       implementation_id: uuid,
       attempt_id: uuid,
-      queue: "merge",
       state: "queued",
       created: true,
     },
@@ -158,7 +157,6 @@ const cases: Record<string, ToolCase> = {
     },
     data: {
       attempt_id: uuid,
-      queue: "merge",
       state: "queued",
       repo: "github.com/equipo/proyecto",
       target_ref: "refs/heads/main",
@@ -402,7 +400,9 @@ it("integrates a reviewed change only after its approval, and its correction aft
     failure("claims_not_current"),
   );
   await reviewer.field("approve", { ...newKey(), ...held }, "state");
-  expect(await waiting(integrator)).toMatchObject([{ attempt_id: second, queue: "merge" }]);
+  const [approved] = z.array(z.json()).parse(await waiting(integrator));
+  expect(approved).toMatchObject({ attempt_id: second, state: "queued" });
+  expect(approved).not.toHaveProperty("queue");
 
   // The approval was for that commit. If it does not merge, its correction needs another one.
   const unmergeable = { ...(await claim(integrator, second)), reason: "merge_conflict" };
@@ -413,7 +413,7 @@ it("integrates a reviewed change only after its approval, and its correction aft
   await reviewer.field("approve", { ...newKey(), ...(await claim(reviewer, third)) }, "state");
 
   // From here it is an ordinary change. A rejected push does not undo the approval.
-  expect(await waiting(integrator)).toMatchObject([{ attempt_id: third, queue: "merge" }]);
+  expect(await waiting(integrator)).toMatchObject([{ attempt_id: third }]);
   for (const outcome of ["rejected", "accepted"]) {
     const batch = { ...candidate(), items: [await claim(integrator, third)] };
     await integrator.field("begin_publish", batch, "outcome");

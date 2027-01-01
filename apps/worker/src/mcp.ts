@@ -19,7 +19,6 @@ import { failure } from "./queue/result";
 import type { ErrorCode, Result } from "./queue/result";
 import { status } from "./queue/status";
 import { submit } from "./queue/submit";
-import type { Submission } from "./queue/submit";
 
 export interface McpOptions {
   database: D1Database;
@@ -33,7 +32,7 @@ export interface McpOptions {
 }
 
 export interface QueuedChange {
-  queue: Submission["queue"];
+  queue: "review" | "merge";
   repo: string;
   target_ref: string;
 }
@@ -68,7 +67,8 @@ const conflictReason = z.enum([
   "checks_failed",
   "changes_requested",
 ]);
-const queue = z.enum(["review", "merge"]);
+/** Only for what waits for an approval. See `withQueue`. */
+const reviewQueue = z.literal("review").optional();
 
 const idempotencyKey = uuid.describe(
   "New UUID v4 for each thing you want to do. Save it before calling. To resend a request, repeat this key with exactly the same arguments.",
@@ -106,7 +106,8 @@ const submitInput = z.strictObject({
     .optional(),
 });
 const listInput = z.strictObject({
-  queue: queue
+  queue: z
+    .enum(["review", "merge"])
     .describe(
       "review for the changes that wait for an approval. merge, the default, for the ones to integrate and everything already published.",
     )
@@ -166,7 +167,7 @@ const attempt = z.strictObject({
   source_ref: name,
   source_sha: sha,
   target_ref: name,
-  queue: queue.describe("review until it is approved. merge from then on."),
+  queue: reviewQueue.describe("Only for the review queue. Absent in the merge queue."),
   state: attemptState,
   first_queued_at: time.describe("Corrections keep the date of the first attempt."),
   queued_at: time,
@@ -190,7 +191,7 @@ const lease = z.strictObject({
 const submission = z.strictObject({
   implementation_id: id,
   attempt_id: id,
-  queue: queue.describe("review if it needs an approval first. merge if it can be integrated."),
+  queue: reviewQueue.describe("Only if it needs an approval first. Absent in the merge queue."),
   state: attemptState,
   created: z.boolean().describe("false if this version was already queued or integrated."),
 });
@@ -231,7 +232,6 @@ const cancelOutput = resultOf(z.strictObject({ attempt_id: id, state: z.literal(
 const approveOutput = resultOf(
   z.strictObject({
     attempt_id: id,
-    queue: z.literal("merge"),
     state: z.literal("queued"),
     repo: name,
     target_ref: name,
@@ -370,7 +370,7 @@ To correct an attempt in conflict, push the correction and submit its SHA with r
         const result = await submit(database, actor, input);
         if (result.ok && result.data.created) {
           const { repo, target_ref } = input;
-          announce({ queue: result.data.queue, repo, target_ref });
+          announce({ queue: result.data.queue ?? "merge", repo, target_ref });
         }
         return result;
       }),
@@ -475,8 +475,8 @@ On claim_lost, someone else may be reviewing it: do not approve it without a new
       answer("approve", approveOutput, async (input) => {
         const result = await approve(database, actor, input);
         if (result.ok) {
-          const { queue, repo, target_ref } = result.data;
-          announce({ queue, repo, target_ref });
+          const { repo, target_ref } = result.data;
+          announce({ queue: "merge", repo, target_ref });
         }
         return result;
       }),

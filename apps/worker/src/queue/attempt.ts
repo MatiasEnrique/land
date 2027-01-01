@@ -1,9 +1,9 @@
 import { sql } from "kysely";
-import type { Expression, SqlBool } from "kysely";
+import type { Expression, RawBuilder, SqlBool } from "kysely";
 import { hasAccess } from "../auth/access";
 import type { Actor } from "../auth/actor";
 import { createDb, runBatch } from "../db/client";
-import type { AttemptState, ConflictReason, Queue } from "../db/schema";
+import type { AttemptState, ConflictReason } from "../db/schema";
 import { effectiveState } from "./claim-conditions";
 import { publicationSql } from "./publication";
 import type { Publication } from "./publication";
@@ -18,7 +18,7 @@ export interface Attempt {
   source_ref: string;
   source_sha: string;
   target_ref: string;
-  queue: Queue;
+  queue?: "review" | undefined;
   state: AttemptState;
   first_queued_at: string;
   queued_at: string;
@@ -41,10 +41,21 @@ export function isPageSize(limit: number) {
 }
 
 /**
+ * Add the queue to an attempt that is in review. Clients keep the schemas they read when they
+ * connected and reject other fields, so the rest looks as it did before there were two queues.
+ */
+export function withQueue(fields: RawBuilder<unknown>) {
+  return sql<string>`json_patch(
+    ${fields},
+    iif(attempt.queue = 'review', '{"queue":"review"}', '{}')
+  )`;
+}
+
+/**
  * A row of `attempt` as clients see it. The schema keeps `reason` for conflicts and the
  * publication for `publishing` and `integrated`. An expired claim has no visible expiry.
  */
-const attemptSql = sql<string>`json_object(
+const attemptSql = withQueue(sql`json_object(
   'implementation_id', attempt.implementation_id,
   'attempt_id', attempt.attempt_id,
   'author_id', attempt.author_id,
@@ -52,7 +63,6 @@ const attemptSql = sql<string>`json_object(
   'source_ref', attempt.source_ref,
   'source_sha', attempt.source_sha,
   'target_ref', attempt.target_ref,
-  'queue', attempt.queue,
   'state', ${effectiveState},
   'first_queued_at', ${timeSql(sql`attempt.first_queued_at`)},
   'queued_at', ${timeSql(sql`attempt.queued_at`)},
@@ -65,7 +75,7 @@ const attemptSql = sql<string>`json_object(
     where publication.team_id = attempt.team_id
       and publication.publication_id = attempt.publication_id
   ))
-)`;
+)`);
 
 export interface PageQuery {
   /** Added to the team and access conditions. */

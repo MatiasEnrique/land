@@ -74,7 +74,6 @@ const attempt = {
   source_ref: submission.source_ref,
   source_sha: sha,
   target_ref: submission.target_ref,
-  queue: "merge",
   state: "queued",
   first_queued_at: time,
   queued_at: time,
@@ -83,7 +82,10 @@ const attempt = {
   expires_at: null,
   publication: null,
 };
-const page = { items: [attempt, { ...attempt, publication }], next_cursor: null };
+const page = {
+  items: [attempt, { ...attempt, publication }, { ...attempt, queue: "review" }],
+  next_cursor: null,
+};
 const lease = { attempt_id: id, claim_id: id, expires_at: time, policy: "squash" };
 
 /** Valid arguments, a valid result and the errors of each tool in docs/specs/mcp.md. */
@@ -126,7 +128,6 @@ const contract: Record<string, { input: JSONObject; data: JSONObject; errors: Ar
       input: reservation,
       data: {
         attempt_id: id,
-        queue: "merge",
         state: "queued",
         repo: submission.repo,
         target_ref: submission.target_ref,
@@ -403,9 +404,9 @@ it("tells when a change waits for a review and when its approval queues it", asy
     expect(await callTool(client, "approve", { ...newKey(), ...attempt, claim_id: id })).toEqual(
       failure("claim_lost"),
     );
-    expect(await callTool(client, "approve", { ...newKey(), ...attempt, ...claim })).toMatchObject({
-      data: { queue: "merge" },
-    });
+    expect((await callTool(client, "approve", { ...newKey(), ...attempt, ...claim })).ok).toBe(
+      true,
+    );
     const { repo, target_ref } = submission;
     expect(onQueued.mock.calls).toEqual([
       [{ queue: "review", repo, target_ref }],

@@ -13,7 +13,6 @@ export interface ApproveInput {
 
 export interface Approval {
   attempt_id: string;
-  queue: "merge";
   state: "queued";
   repo: string;
   target_ref: string;
@@ -50,7 +49,6 @@ export async function approve(database: D1Database, actor: Actor, input: Approve
         select case
           when attempt.execution_id = ${executionId} then ${successSql(sql`json_object(
             'attempt_id', attempt.attempt_id,
-            'queue', attempt.queue,
             'state', attempt.state,
             'repo', attempt.repo,
             'target_ref', attempt.target_ref

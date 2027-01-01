@@ -73,7 +73,6 @@ it("shows a queued attempt with every public field and nothing else", async () =
           source_ref: "refs/heads/cambio",
           source_sha: values.source_sha,
           target_ref: "refs/heads/main",
-          queue: "merge",
           state: "queued",
           first_queued_at: "2027-01-01T00:00:00Z",
           queued_at: "2027-01-01T00:00:01Z",

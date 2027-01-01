@@ -5,6 +5,7 @@ import type { Actor } from "../auth/actor";
 import { createDb } from "../db/client";
 import type { WriteExecution } from "../db/receipts";
 import type { AttemptState, Queue } from "../db/schema";
+import { withQueue } from "./attempt";
 import { effectiveState } from "./claim-conditions";
 import { isBranchRef, isCanonicalRepo } from "./identifiers";
 import { failure, failureSql, inconsistentSql, successSql, write } from "./result";
@@ -22,13 +23,10 @@ export interface SubmitInput {
 export interface Submission {
   implementation_id: string;
   attempt_id: string;
-  queue: Queue;
+  queue?: "review" | undefined;
   state: AttemptState;
   created: boolean;
 }
-
-/** A receipt from before the review queue does not say which queue the attempt entered. */
-type StoredSubmission = Omit<Submission, "queue"> & { queue?: Queue };
 
 /** Queue an exact version, or return the attempt that already holds it. */
 export async function submit(
@@ -40,12 +38,11 @@ export async function submit(
   if (!isCanonicalRepo(repo) || !isBranchRef(sourceRef) || !isBranchRef(targetRef)) {
     return failure("invalid_input");
   }
-  const result = await write<StoredSubmission>(database, actor, "submit", input, (executionId) =>
+  return write<Submission>(database, actor, "submit", input, (executionId) =>
     retryOf === undefined
       ? firstAttempt(database, actor, input, executionId)
       : correction(database, actor, input, retryOf, executionId),
   );
-  return result.ok ? { ok: true, data: { queue: "merge", ...result.data } } : result;
 }
 
 function firstAttempt(
@@ -154,11 +151,12 @@ function holdsVersion({ teamId }: Actor, input: SubmitInput) {
 }
 
 function submissionSql(executionId: string) {
-  return successSql(sql`json_object(
-    'implementation_id', attempt.implementation_id,
-    'attempt_id', attempt.attempt_id,
-    'queue', attempt.queue,
-    'state', ${effectiveState},
-    'created', json(iif(attempt.execution_id = ${executionId}, 'true', 'false'))
-  )`);
+  return successSql(
+    withQueue(sql`json_object(
+      'implementation_id', attempt.implementation_id,
+      'attempt_id', attempt.attempt_id,
+      'state', ${effectiveState},
+      'created', json(iif(attempt.execution_id = ${executionId}, 'true', 'false'))
+    )`),
+  );
 }

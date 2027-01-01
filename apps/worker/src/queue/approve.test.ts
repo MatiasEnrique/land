@@ -47,7 +47,6 @@ it.each(["owner", "admin"])("lets the %s move a change to the merge queue", asyn
     ok: true,
     data: {
       attempt_id: pair.attempt_id,
-      queue: "merge",
       state: "queued",
       repo: "github.com/equipo/proyecto",
       target_ref: "refs/heads/main",

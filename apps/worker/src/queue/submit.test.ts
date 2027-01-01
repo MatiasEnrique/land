@@ -74,7 +74,6 @@ it("queues an exact version", async () => {
   expect(data).toEqual({
     implementation_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
     attempt_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
-    queue: "merge",
     state: "queued",
     created: true,
   });
@@ -114,7 +113,7 @@ it("sends the changes of a reviewed member to the review queue, in their team on
   const data = await sent(author, { source_sha: sha });
   expect(data).toMatchObject({ queue: "review", state: "queued", created: true });
   expect((await readAttempt(author.teamId, data.attempt_id))?.queue).toBe("review");
-  expect(await sent(teammate)).toMatchObject({ queue: "merge" });
+  expect(await sent(teammate)).not.toHaveProperty("queue");
 
   // What was already in a queue stays there, and nobody moves it by sending it again.
   expect((await readAttempt(author.teamId, before.attempt_id))?.queue).toBe("merge");
@@ -136,7 +135,7 @@ it("reviews a correction again, even if the previous commit was approved", async
   }
   await env.DB.prepare("delete from reviewed_member where user_id = ?").bind(author.userId).run();
   const previous = await conflicted(author, { queue: "review" });
-  expect(await sent(author, { retry_of: previous })).toMatchObject({ queue: "merge" });
+  expect(await sent(author, { retry_of: previous })).not.toHaveProperty("queue");
 });
 
 // The cases of specs/Submission.tla: two authors, two keys and one SHA.
@@ -264,18 +263,6 @@ it("reverts the second of two concurrent requests with the same key", async () =
   const other = beforeWrite(() => send(author, { idempotency_key: key }));
   expect(await send(author, { idempotency_key: key }, other)).toEqual(failure("key_reused"));
   expect(await readTeam(author.teamId)).toHaveLength(2);
-});
-
-it("says merge when it replays a receipt from before the review queue", async () => {
-  const author = await joinTeam(await createTeam());
-  const key = { idempotency_key: crypto.randomUUID(), source_sha: newSha() };
-  const original = await sent(author, key);
-  await env.DB.prepare(
-    "update receipt set result_json = json_remove(result_json, '$.data.queue') where team_id = ?",
-  )
-    .bind(author.teamId)
-    .run();
-  expect(await sent(author, key)).toEqual({ ...original, queue: "merge" });
 });
 
 it("denies a removed member, including their previous receipt", async () => {

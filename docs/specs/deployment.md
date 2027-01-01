@@ -8,7 +8,7 @@ Un despliegue de Land reúne Astro estático, el Worker y una base D1. Todos los
 
 [Wrangler](../../apps/worker/wrangler.jsonc) usa `land-local` y D1 local por defecto. El entorno `production` publica el Worker `land` en [land.ciber.ar](https://land.ciber.ar) y conecta `DB` a la D1 llamada `land` de esa cuenta. El [dominio personalizado](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) gestiona DNS y TLS. Las URLs de `workers.dev` y de versiones están desactivadas.
 
-Land está publicado desde el 31 de diciembre de 2026, con las migraciones `0001` a `0004` aplicadas. Un cambio de esquema necesita una migración nueva. El correo sale de `noreply.ciber.ar`, con SPF, DKIM y DMARC. La política de DMARC es `p=none`, que solo observa.
+Land está publicado desde el 31 de diciembre de 2026, con las migraciones `0001` a `0005` aplicadas. Un cambio de esquema necesita una migración nueva. El correo sale de `noreply.ciber.ar`, con SPF, DKIM y DMARC. La política de DMARC es `p=none`, que solo observa.
 
 Para otra instalación, cambiar el nombre del Worker, el dominio, `LAND_ORIGIN` y el nombre de D1 en `env.production` antes de publicar. Comprobar la cuenta con `pnpm --filter @land/worker exec wrangler whoami`. Crear la base una sola vez con `pnpm --filter @land/worker exec wrangler d1 create <nombre> --no-update-config`. Wrangler resuelve el binding por nombre dentro de la cuenta.
 
