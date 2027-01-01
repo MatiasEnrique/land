@@ -6,6 +6,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Actor } from "./auth/actor";
+import { approve } from "./queue/approve";
 import { beginPublish } from "./queue/begin-publish";
 import { cancel } from "./queue/cancel";
 import { claim } from "./queue/claim";
@@ -18,6 +19,7 @@ import { failure } from "./queue/result";
 import type { ErrorCode, Result } from "./queue/result";
 import { status } from "./queue/status";
 import { submit } from "./queue/submit";
+import type { Submission } from "./queue/submit";
 
 export interface McpOptions {
   database: D1Database;
@@ -26,11 +28,12 @@ export interface McpOptions {
   cursorSecret: string;
   checkDatabase: () => Promise<void>;
   onToolCall?: (event: ToolCallEvent) => void;
-  /** A new attempt is in the queue. It runs before the answer, so it must not wait. */
+  /** A change entered a queue. It runs before the answer, so it must not wait. */
   onQueued?: (change: QueuedChange) => void;
 }
 
 export interface QueuedChange {
+  queue: Submission["queue"];
   repo: string;
   target_ref: string;
 }
@@ -59,7 +62,13 @@ const attemptState = z.enum([
   "publishing",
   "integrated",
 ]);
-const conflictReason = z.enum(["merge_conflict", "missing_commit", "checks_failed"]);
+const conflictReason = z.enum([
+  "merge_conflict",
+  "missing_commit",
+  "checks_failed",
+  "changes_requested",
+]);
+const queue = z.enum(["review", "merge"]);
 
 const idempotencyKey = uuid.describe(
   "New UUID v4 for each thing you want to do. Save it before calling. To resend a request, repeat this key with exactly the same arguments.",
@@ -97,6 +106,11 @@ const submitInput = z.strictObject({
     .optional(),
 });
 const listInput = z.strictObject({
+  queue: queue
+    .describe(
+      "review for the changes that wait for an approval. merge, the default, for the ones to integrate and everything already published.",
+    )
+    .optional(),
   repo: repo.optional(),
   target_ref: targetRef.optional(),
   state: attemptState
@@ -111,7 +125,7 @@ const statusInput = z.strictObject({
 const attemptInput = z.strictObject({ idempotency_key: idempotencyKey, attempt_id: attemptId });
 const conflictInput = claimedInput.extend({
   reason: conflictReason.describe(
-    "merge_conflict if Git cannot apply it on the target. missing_commit if source_sha is not in the remote. checks_failed if it applies but makes the checks of the repository fail.",
+    "merge_conflict if Git cannot apply it on the target. missing_commit if source_sha is not in the remote. checks_failed if it applies but makes the checks of the repository fail. changes_requested if it did not pass its review.",
   ),
 });
 const beginPublishInput = z.strictObject({
@@ -152,6 +166,7 @@ const attempt = z.strictObject({
   source_ref: name,
   source_sha: sha,
   target_ref: name,
+  queue: queue.describe("review until it is approved. merge from then on."),
   state: attemptState,
   first_queued_at: time.describe("Corrections keep the date of the first attempt."),
   queued_at: time,
@@ -175,6 +190,7 @@ const lease = z.strictObject({
 const submission = z.strictObject({
   implementation_id: id,
   attempt_id: id,
+  queue: queue.describe("review if it needs an approval first. merge if it can be integrated."),
   state: attemptState,
   created: z.boolean().describe("false if this version was already queued or integrated."),
 });
@@ -212,6 +228,16 @@ const cancelOutput = resultOf(z.strictObject({ attempt_id: id, state: z.literal(
   "not_found",
   "invalid_state",
 ]);
+const approveOutput = resultOf(
+  z.strictObject({
+    attempt_id: id,
+    queue: z.literal("merge"),
+    state: z.literal("queued"),
+    repo: name,
+    target_ref: name,
+  }),
+  [...writeErrors, "not_found", "invalid_state", "claim_lost"],
+);
 const claimOutput = resultOf(lease, [...writeErrors, "not_found", "unavailable"]);
 const renewOutput = resultOf(lease, [...writeErrors, "not_found", "claim_lost"]);
 const releaseOutput = resultOf(z.strictObject({ attempt_id: id, state: z.literal("queued") }), [
@@ -249,11 +275,13 @@ const reversible = {
 const final = { ...reversible, destructiveHint: true };
 
 // Some clients cut the instructions and each description at 2 KB.
-const instructions = `Land is your team's merge queue. It records which commits to integrate and who is integrating them. It never sees code or runs Git.
+const instructions = `Land is your team's review queue and merge queue. It records which commits to review or integrate and who is working on them. It never sees code or runs Git.
 
-Use it when the user or the repository's instructions ask to land a change. Act as the author unless you were asked to integrate.
+Use it when the user or the repository's instructions ask to land a change. Act as the author unless you were asked to review or integrate.
 
-Author: push your branch and call submit with the exact commit. Never merge it or push it to the target branch yourself. Then say that it is queued and stop, without polling. Call status to see how it went. On conflict, push a correction and submit it with retry_of.
+Author: push your branch and call submit with the exact commit. Never merge it or push it to the target branch yourself. Then say which queue it is in and stop, without polling. Call status to see how it went. On conflict, push a correction and submit it with retry_of.
+
+Reviewer: list with queue=review, claim, review the exact commit, then approve it or return it with conflict.
 
 Integrator: call list with state=publishing and resolve what a previous run left pending. Then list, claim, build one candidate, begin_publish, push and finish_publish. Read the description of each tool before its step. Push only if begin_publish returned ok: once, fast-forward, never forced. If you cannot prove whether the push entered, do not push again or report a result: leave it pending and go on with other attempts.
 
@@ -297,6 +325,14 @@ export function createMcp({
     };
   }
 
+  function announce(change: QueuedChange) {
+    try {
+      onQueued?.(change);
+    } catch {
+      // The change is in the queue even if nobody hears about it.
+    }
+  }
+
   function createServer() {
     const server = new McpServer({ name: "land", version: "0.1.0" }, { instructions });
     server.registerTool(
@@ -319,7 +355,9 @@ export function createMcp({
       "submit",
       {
         title: "Queue a commit",
-        description: `Add an exact commit to the merge queue of your team. Use it as the author, when the work is finished and the commit is in the remote.
+        description: `Add an exact commit to the queue of your team. Use it as the author, when the work is finished and the commit is in the remote.
+
+The team chooses whose changes need a review. queue=review means that this one waits for an approval before anyone integrates it. Nothing else changes for you: do not look for a way around the review, and do not approve it yourself.
 
 Keep implementation_id and attempt_id, and follow the change with status. created=false means that this version was already queued or integrated. You get the existing attempt, which still belongs to its first author.
 
@@ -331,11 +369,8 @@ To correct an attempt in conflict, push the correction and submit its SHA with r
       answer("submit", submitOutput, async (input) => {
         const result = await submit(database, actor, input);
         if (result.ok && result.data.created) {
-          try {
-            onQueued?.({ repo: input.repo, target_ref: input.target_ref });
-          } catch {
-            // The change is in the queue even if nobody hears about it.
-          }
+          const { repo, target_ref } = input;
+          announce({ queue: result.data.queue, repo, target_ref });
         }
         return result;
       }),
@@ -343,10 +378,10 @@ To correct an attempt in conflict, push the correction and submit its SHA with r
     server.registerTool(
       "list",
       {
-        title: "List the queue",
-        description: `List attempts of your team in the order they should be integrated: corrections first, then the oldest. By default it returns only those you can claim now, including those whose claim expired.
+        title: "List a queue",
+        description: `List attempts of your team in the order they should be handled: corrections first, then the oldest. By default it returns the merge queue, and only those you can claim now, including those whose claim expired.
 
-As an integrator, claim the ones you will prepare. On every start, call it first with state=publishing, read all the pages and group the rows by publication_id: each group is a push whose result is still unknown. Resolve it with finish_publish. Every row repeats the attempt IDs of its whole batch, so use a small limit after a large one.
+As a reviewer, use queue=review. As an integrator, claim the ones you will prepare. On every start, call it first with state=publishing, read all the pages and group the rows by publication_id: each group is a push whose result is still unknown. Resolve it with finish_publish. Every row repeats the attempt IDs of its whole batch, so use a small limit after a large one.
 
 Pages show the current state, so begin each round without a cursor. Do the same on invalid_cursor. When there is nothing to claim, wait a minute before the next round.`,
         inputSchema: listInput,
@@ -361,7 +396,7 @@ Pages show the current state, so begin each round without a cursor. Do the same 
         title: "Check an implementation",
         description: `Get every attempt of one implementation, newest first. Use it to follow a change after submit, and to see the current state before you act on an error or a repeated result.
 
-In conflict, reason says what to correct. merge_conflict: update your branch on top of the target. missing_commit: push the commit again. checks_failed: run the checks of the repository on top of the target and fix what fails. Then call submit with retry_of set to that attempt_id. integrated means the change is in the target.`,
+In conflict, reason says what to correct. merge_conflict: update your branch on top of the target. missing_commit: push the commit again. checks_failed: run the checks of the repository on top of the target and fix what fails. changes_requested: read the review in the comments of source_sha, on the site that hosts the repository, and fix it. Then call submit with retry_of set to that attempt_id. queue=review means that it still waits for its approval. integrated means the change is in the target.`,
         inputSchema: statusInput,
         outputSchema: statusOutput,
         annotations: readOnly,
@@ -385,9 +420,9 @@ invalid_state means that it is already publishing or closed. Check it with statu
       "claim",
       {
         title: "Claim an attempt",
-        description: `Reserve one available attempt for this connection before you prepare it as the integrator. Choose it with list.
+        description: `Reserve one available attempt for this connection before you review it or prepare it for integration. Choose it with list.
 
-The claim lasts 5 minutes. Keep claim_id: renew, release, conflict and begin_publish need it. Call renew every 2 minutes while you work, and build the candidate with the returned policy.
+Keep claim_id: renew, release, approve, conflict and begin_publish need it. To integrate, the claim lasts 5 minutes: call renew every 2 minutes while you work, and build the candidate with the returned policy. To review, it lasts 1 hour: call renew before expires_at if you need more, and ignore the policy. Only the owner and the administrators of the team can claim in the review queue. Anyone else gets forbidden.
 
 Fetch the exact source_sha from a remote already configured on your machine. Never clone repo as a URL. If the commit is missing, does not merge or is proven to break the checks, call conflict. Do not run its code where the credentials that push are available.
 
@@ -402,7 +437,7 @@ unavailable means that another connection holds it or that it left the queue. Ch
       "renew",
       {
         title: "Renew a claim",
-        description: `Extend a claim you hold to 5 minutes from now. Call it every 2 minutes while you prepare the candidate, with a new idempotency_key each time: a repeated key returns the earlier result and extends nothing. claim_id and policy stay the same.
+        description: `Extend a claim you hold: 5 minutes from now to integrate, or 1 hour to review. Call it every 2 minutes while you prepare a candidate, with a new idempotency_key each time: a repeated key returns the earlier result and extends nothing. claim_id and policy stay the same.
 
 On claim_lost, discard your local work on that attempt and call list again.`,
         inputSchema: claimedInput,
@@ -415,7 +450,7 @@ On claim_lost, discard your local work on that attempt and call list again.`,
       "release",
       {
         title: "Release a claim",
-        description: `Give back an attempt that you claimed and will not integrate now. It returns to the queue in its original place, for any integrator. If the author has to correct something, use conflict instead.
+        description: `Give back an attempt that you claimed and will not finish now. It returns to its queue in its original place, for anyone who can claim it. If the author has to correct something, use conflict instead.
 
 On claim_lost there is nothing left to release.`,
         inputSchema: claimedInput,
@@ -425,10 +460,34 @@ On claim_lost there is nothing left to release.`,
       answer("release", releaseOutput, (input) => release(database, actor, input)),
     );
     server.registerTool(
+      "approve",
+      {
+        title: "Approve a change",
+        description: `Move an attempt you claimed from the review queue to the merge queue, where the integrator takes it. Call it only after you reviewed the exact source_sha against its target and nothing has to change. Only the owner and the administrators of the team can, otherwise the error is forbidden.
+
+It approves this commit and nothing else. If the author corrects it later, the correction goes through review again. It ends your claim and keeps the place of the change in the order.
+
+On claim_lost, someone else may be reviewing it: do not approve it without a new claim. invalid_state means that it is not in the review queue.`,
+        inputSchema: claimedInput,
+        outputSchema: approveOutput,
+        annotations: final,
+      },
+      answer("approve", approveOutput, async (input) => {
+        const result = await approve(database, actor, input);
+        if (result.ok) {
+          const { queue, repo, target_ref } = result.data;
+          announce({ queue, repo, target_ref });
+        }
+        return result;
+      }),
+    );
+    server.registerTool(
       "conflict",
       {
         title: "Return to the author",
         description: `Return an attempt you claimed to its author because it cannot be integrated as it is. It is final for this attempt and ends your claim. The author submits a correction, which goes to the front of the queue. Continue with the other attempts.
+
+Report changes_requested after a review that found something to correct. Land does not store the findings, so first write them where the author will read them: a comment on source_sha, on the site that hosts the repository.
 
 Report checks_failed only after you build this attempt alone on the current tip of the target and it fails there because of its own change, while the target passes without it. If it does not fail every time, if it only fails next to other attempts, or if the cause is your machine, your network or the target, use release.`,
         inputSchema: conflictInput,

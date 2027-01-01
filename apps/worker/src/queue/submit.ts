@@ -1,10 +1,10 @@
 import { sql } from "kysely";
 import type { SqlBool } from "kysely";
-import { hasAccess } from "../auth/access";
+import { hasAccess, needsReview } from "../auth/access";
 import type { Actor } from "../auth/actor";
 import { createDb } from "../db/client";
 import type { WriteExecution } from "../db/receipts";
-import type { AttemptState } from "../db/schema";
+import type { AttemptState, Queue } from "../db/schema";
 import { effectiveState } from "./claim-conditions";
 import { isBranchRef, isCanonicalRepo } from "./identifiers";
 import { failure, failureSql, inconsistentSql, successSql, write } from "./result";
@@ -22,6 +22,7 @@ export interface SubmitInput {
 export interface Submission {
   implementation_id: string;
   attempt_id: string;
+  queue: Queue;
   state: AttemptState;
   created: boolean;
 }
@@ -55,11 +56,11 @@ function firstAttempt(
         insert into attempt (
           team_id, attempt_id, implementation_id, attempt_number, author_id,
           repo, source_ref, source_sha, target_ref,
-          first_queued_at, queued_at, state, execution_id
+          first_queued_at, queued_at, queue, state, execution_id
         )
         select ${actor.teamId}, ${crypto.randomUUID()}, ${crypto.randomUUID()}, 1, ${actor.userId},
           ${input.repo}, ${input.source_ref}, ${input.source_sha}, ${input.target_ref},
-          unixepoch(), unixepoch(), 'queued', ${executionId}
+          unixepoch(), unixepoch(), ${entryQueue(actor)}, 'queued', ${executionId}
         where ${hasAccess(actor)}
         on conflict do nothing`.compile(createDb(database)),
     ],
@@ -70,7 +71,10 @@ function firstAttempt(
   };
 }
 
-/** The successor of a conflict. It keeps the implementation, the author and the priority. */
+/**
+ * The successor of a conflict. It keeps the implementation, the author and the priority. It is
+ * another commit, so the approval of the previous one does not count.
+ */
 function correction(
   database: D1Database,
   actor: Actor,
@@ -94,12 +98,13 @@ function correction(
         insert into attempt (
           team_id, attempt_id, implementation_id, attempt_number, author_id,
           repo, source_ref, source_sha, target_ref,
-          first_queued_at, queued_at, retry_of, state, execution_id
+          first_queued_at, queued_at, retry_of, queue, state, execution_id
         )
         select previous.team_id, ${crypto.randomUUID()}, previous.implementation_id,
           previous.attempt_number + 1, previous.author_id,
           previous.repo, ${input.source_ref}, ${input.source_sha}, previous.target_ref,
-          previous.first_queued_at, unixepoch(), previous.attempt_id, 'queued', ${executionId}
+          previous.first_queued_at, unixepoch(), previous.attempt_id,
+          ${entryQueue(actor)}, 'queued', ${executionId}
         from attempt as previous
         where ${isPrevious}
           and previous.author_id = ${userId}
@@ -128,6 +133,11 @@ function correction(
   };
 }
 
+/** Decided when the attempt enters. A later change of the setting does not move it. */
+function entryQueue(author: Actor) {
+  return sql<Queue>`iif(${needsReview(author)}, 'review', 'merge')`;
+}
+
 /** The active or integrated attempt of this version. The index allows only one. */
 function holdsVersion({ teamId }: Actor, input: SubmitInput) {
   return sql<SqlBool>`(
@@ -143,6 +153,7 @@ function submissionSql(executionId: string) {
   return successSql(sql`json_object(
     'implementation_id', attempt.implementation_id,
     'attempt_id', attempt.attempt_id,
+    'queue', attempt.queue,
     'state', ${effectiveState},
     'created', json(iif(attempt.execution_id = ${executionId}, 'true', 'false'))
   )`);

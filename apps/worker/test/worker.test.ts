@@ -340,7 +340,7 @@ it("answers MCP with one JSON body and never opens a stream", async () => {
   const response = await postMcp(token, sized(100));
   expect(response.headers.get("Content-Type")).toBe("application/json");
   expect((await response.json<{ result: { tools: Array<unknown> } }>()).result.tools).toHaveLength(
-    11,
+    12,
   );
   for (const revision of revisions) {
     const formats: Array<string | null> = [];

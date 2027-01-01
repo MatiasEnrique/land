@@ -1,15 +1,20 @@
 ----------------------------- MODULE Queue -----------------------------
 EXTENDS Naturals, Sequences, FiniteSets
 
-CONSTANTS Items, Workers, MaxAttempts, MaxLeases, MaxPublications
+\* Reviewed is the subset of Items whose author needs an approval.
+CONSTANTS Items, Workers, Reviewed, MaxAttempts, MaxLeases, MaxPublications
 VARIABLES jobs, publications, history, refusals
 vars == <<jobs, publications, history, refusals>>
 
 \* One team, repository and destination. All items start submitted.
 \* An attempt names an immutable source. Lease numbers never repeat per item.
+\* Approved holds the attempts of an item that passed their review.
+Entry(i) == IF i \in Reviewed THEN "review" ELSE "merge"
+
 Init ==
   /\ jobs = [i \in Items |->
-       [state |-> "queued", attempt |-> 1, owners |-> {}, lease |-> 0]]
+       [state |-> "queued", attempt |-> 1, owners |-> {}, lease |-> 0,
+        queue |-> Entry(i), approved |-> {}]]
   /\ publications = <<>>
   /\ history = <<>>
   /\ refusals = {}
@@ -27,15 +32,24 @@ Return(i, state) ==
   /\ jobs' = [jobs EXCEPT ![i].state = state, ![i].owners = {}]
   /\ UNCHANGED <<publications, history, refusals>>
 
+\* The reviewer ends its own claim. Whoever integrates needs another one.
+Approve(i) ==
+  /\ jobs[i].state = "claimed"
+  /\ jobs[i].queue = "review"
+  /\ jobs' = [jobs EXCEPT ![i].state = "queued", ![i].owners = {}, ![i].queue = "merge",
+                         ![i].approved = @ \cup {jobs[i].attempt}]
+  /\ UNCHANGED <<publications, history, refusals>>
+
 Cancel(i) ==
   /\ jobs[i].state \in {"queued", "claimed"}
   /\ jobs' = [jobs EXCEPT ![i].state = "cancelled", ![i].owners = {}]
   /\ UNCHANGED <<publications, history, refusals>>
 
+\* A correction is another source, so it enters through the same queue as the first.
 Retry(i) ==
   /\ jobs[i].state = "conflict"
   /\ jobs[i].attempt < MaxAttempts
-  /\ jobs' = [jobs EXCEPT ![i].state = "queued", ![i].attempt = @ + 1]
+  /\ jobs' = [jobs EXCEPT ![i].state = "queued", ![i].attempt = @ + 1, ![i].queue = Entry(i)]
   /\ UNCHANGED <<publications, history, refusals>>
 
 \* A publication ID represents a specific candidate and the base it used.
@@ -51,7 +65,8 @@ Begin ==
   /\ Len(publications) < MaxPublications
   /\ \E w \in Workers, batch \in SUBSET Items :
        /\ batch # {}
-       /\ \A i \in batch : jobs[i].state = "claimed" /\ jobs[i].owners = {w}
+       /\ \A i \in batch :
+            jobs[i].state = "claimed" /\ jobs[i].owners = {w} /\ jobs[i].queue = "merge"
        /\ \E tokens \in [batch -> 1..MaxLeases] :
             /\ \A i \in batch : tokens[i] = jobs[i].lease
             /\ Start(batch, w, tokens)
@@ -108,6 +123,7 @@ Next ==
        \/ \E w \in Workers : Claim(i, w)
        \/ Return(i, "queued")
        \/ Return(i, "conflict")
+       \/ Approve(i)
        \/ Cancel(i)
        \/ Retry(i)
   \/ Begin
@@ -129,6 +145,11 @@ CurrentLease ==
     /\ publications[p].leases[i] = jobs[i].lease
     /\ publications[p].attempts[i] = jobs[i].attempt
     /\ jobs[i].owners = {publications[p].actor}
+
+\* No source of a reviewed author is published without its own approval.
+ReviewedFirst ==
+  \A p \in DOMAIN publications : \A i \in publications[p].items \cap Reviewed :
+    publications[p].attempts[i] \in jobs[i].approved
 
 Commits(i) == {n \in DOMAIN history :
   IF history[n] = 0 THEN FALSE ELSE i \in publications[history[n]].items}

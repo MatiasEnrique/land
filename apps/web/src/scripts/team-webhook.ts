@@ -1,16 +1,22 @@
 import type { Failure, Outcome } from "./outcome";
 import { onSubmit, readField, whileBusy } from "./submission";
 import { readWebhook, removeWebhook, saveWebhook } from "./teams";
-import type { Webhook } from "./teams";
+import type { Queue, Webhook } from "./teams";
 import { announce, element, silence } from "./view";
 
-/** Shows which site Land calls when someone queues a change, and lets the person replace it. */
+const removed: Record<Queue, string> = {
+  review: "Listo. Land ya no avisa al revisor.",
+  merge: "Listo. Land ya no avisa al integrador.",
+};
+
+/** Shows which site Land calls when a change enters a queue, and lets the person replace it. */
 export async function openWebhook(
   root: HTMLElement,
   teamId: string,
+  queue: Queue,
   onFailure: (failure: Failure, message: HTMLElement) => void,
 ): Promise<void> {
-  const section = element("[data-webhook]", root);
+  const section = element(`[data-webhook="${queue}"]`, root);
   const form = element<HTMLFormElement>("form", section);
   const input = element<HTMLInputElement>("input", form);
   const message = element("[data-message]", form);
@@ -38,7 +44,7 @@ export async function openWebhook(
     return reply.ok;
   }
 
-  showReply(await readWebhook(teamId));
+  showReply(await readWebhook(teamId, queue));
 
   onSubmit({
     form,
@@ -46,7 +52,7 @@ export async function openWebhook(
     busyLabel: "Probando…",
     read: () => readField(input, message, "Escribí una dirección que empiece con https://."),
     send: async (url) => {
-      const reply = await saveWebhook(teamId, url);
+      const reply = await saveWebhook(teamId, queue, url);
       if (showReply(reply)) {
         form.reset();
         announce(
@@ -61,12 +67,12 @@ export async function openWebhook(
   async function stopCalling(): Promise<void> {
     await whileBusy(remove, "Quitando…", async () => {
       silence(message);
-      const reply = await removeWebhook(teamId);
+      const reply = await removeWebhook(teamId, queue);
       if (!reply.ok) {
         return showFailure(reply.failure);
       }
       show({ host: null });
-      announce(message, "Listo. Land ya no avisa al integrador.", "success");
+      announce(message, removed[queue], "success");
     });
     // The button that had the focus is gone.
     if (current.hidden && document.activeElement === document.body) {

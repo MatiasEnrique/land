@@ -3,7 +3,7 @@ import { hasAccess } from "../auth/access";
 import type { Actor } from "../auth/actor";
 import { createDb } from "../db/client";
 import type { Lease } from "./claim";
-import { CLAIM_SECONDS, holdsClaim } from "./claim-conditions";
+import { holdsClaim, newExpiry } from "./claim-conditions";
 import { failureSql, successSql, timeSql, write } from "./result";
 
 export interface RenewInput {
@@ -20,7 +20,7 @@ export async function renew(database: D1Database, actor: Actor, input: RenewInpu
     mutations: [
       sql`
         update attempt set
-          expires_at = unixepoch() + ${CLAIM_SECONDS},
+          expires_at = ${newExpiry},
           execution_id = ${executionId}
         where team_id = ${teamId}
           and attempt_id = ${input.attempt_id}

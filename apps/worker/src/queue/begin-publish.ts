@@ -29,14 +29,15 @@ export async function beginPublish(database: D1Database, actor: Actor, input: Be
     input.items.map(({ attempt_id, claim_id }) => ({ attempt_id, claim_id })),
   );
 
-  // One row per requested pair whose claim is current and belongs to this connection. Every
-  // `cross join` below makes SQLite start from the items and find each attempt by its key.
+  // One row per requested pair whose claim is current and belongs to this connection. A claim of
+  // the review queue does not allow publishing. Every `cross join` below makes SQLite start from the items and find each attempt by its key.
   // It could otherwise read the whole history of the team once per item.
   const currentClaims = sql`json_each(${items}) as item
     cross join attempt on attempt.team_id = ${teamId}
       and attempt.attempt_id = item.value ->> 'attempt_id'
       and attempt.claim_id = item.value ->> 'claim_id'
       and attempt.claimed_by_grant_id = ${grantId}
+      and attempt.queue = 'merge'
       and ${effectiveState} = 'claimed'`;
   const allCurrent = sql`count(*) = json_array_length(${items})`;
   const compatible = sql`(

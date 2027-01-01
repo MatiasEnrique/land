@@ -9,7 +9,7 @@ import { newSha } from "./queue-fixture";
 
 const url = "https://hooks.example.com/secreto";
 const repo = "github.com/equipo/proyecto";
-const queued = { event: "queued", repo, target_ref: "refs/heads/main" };
+const queued = { event: "queued", queue: "merge", repo, target_ref: "refs/heads/main" };
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -35,8 +35,10 @@ function readLogs() {
   };
 }
 
-const save = (browser: Browser, teamId: string, address = url) =>
-  browser.request(`/api/teams/${teamId}/webhook`, {
+const newKey = () => ({ idempotency_key: crypto.randomUUID() });
+
+const save = (browser: Browser, teamId: string, address = url, queue = "merge") =>
+  browser.request(`/api/teams/${teamId}/webhooks/${queue}`, {
     method: "PUT",
     body: JSON.stringify({ url: address }),
   });
@@ -84,15 +86,52 @@ it("calls the address of the team once for each new attempt", async () => {
     { url, body: { ...queued, target_ref: "refs/heads/estable" } },
   ]);
 
-  expect((await browser.request(`/api/teams/${teamId}/webhook`, { method: "DELETE" })).status).toBe(
-    204,
-  );
+  const path = `/api/teams/${teamId}/webhooks/merge`;
+  expect((await browser.request(path, { method: "DELETE" })).status).toBe(204);
   await submit(client);
   await save(other.browser, other.teamId);
   await submit(other.client);
   await vi.waitFor(() => expect(logs.results()).toHaveLength(3));
   expect(calls).toHaveLength(4);
   expect(logs.lines.join("\n")).not.toMatch(/hooks\.example|secreto|equipo\/proyecto/);
+});
+
+it("calls the reviewer when a change waits for a review and the integrator when it passes", async () => {
+  const { browser: owner, teamId, client: reviewer } = await createProject("revisa");
+  const member = await joinAs(owner, teamId, "revisa-miembro@land.test");
+  const author = await connect(member, teamId);
+  const members = `/api/teams/${teamId}/reviewed-members`;
+  const session = await (
+    await member.get("/api/auth/get-session")
+  ).json<{ user: { id: string } }>();
+  const setting = `${members}/${session.user.id}`;
+  expect((await member.request(setting, { method: "PUT" })).status).toBe(403);
+  expect((await owner.request(setting, { method: "PUT" })).status).toBe(204);
+  expect(await (await owner.get(members)).json()).toEqual({ user_ids: [session.user.id] });
+
+  const calls = receiveCalls();
+  const logs = readLogs();
+  const reviews = "https://revisa.example.com/secreto";
+  await save(owner, teamId);
+  await save(owner, teamId, reviews, "review");
+  calls.length = 0;
+  const submitted = await submit(author);
+  expect(submitted).toMatchObject({ ok: true, data: { queue: "review" } });
+  await vi.waitFor(() => expect(logs.results()).toEqual(["ok"]));
+  expect(calls.splice(0)).toEqual([{ url: reviews, body: { ...queued, queue: "review" } }]);
+
+  const attempt = { attempt_id: submitted.ok ? String(submitted.data["attempt_id"]) : "" };
+  const claimed = await callTool(reviewer, "claim", { ...newKey(), ...attempt });
+  const claim = { claim_id: claimed.ok ? String(claimed.data["claim_id"]) : "" };
+  expect(await callTool(author, "approve", { ...newKey(), ...attempt, ...claim })).toMatchObject({
+    error: { code: "forbidden" },
+  });
+  await callTool(reviewer, "approve", { ...newKey(), ...attempt, ...claim });
+  await vi.waitFor(() => expect(logs.results()).toEqual(["ok", "ok"]));
+  expect(calls).toEqual([{ url, body: queued }]);
+
+  expect((await owner.request(setting, { method: "DELETE" })).status).toBe(204);
+  expect(await submit(author)).toMatchObject({ ok: true, data: { queue: "merge" } });
 });
 
 it("queues the change before the address answers, and also if it fails", async () => {
@@ -132,7 +171,7 @@ it("is for the administration of the team, with its session and from the page", 
   const { browser: owner, teamId } = await createProject("avisa-administra");
   const member = await joinAs(owner, teamId, "avisa-miembro@land.test");
   const calls = receiveCalls();
-  const path = `/api/teams/${teamId}/webhook`;
+  const path = `/api/teams/${teamId}/webhooks/review`;
   for (const method of ["GET", "PUT", "DELETE"]) {
     const init = method === "PUT" ? { method, body: JSON.stringify({ url }) } : { method };
     expect((await send(path, { ...init, headers: { Origin: ORIGIN } })).status).toBe(401);
@@ -146,7 +185,8 @@ it("is for the administration of the team, with its session and from the page", 
   const response = await owner.post(path, { url });
   expect(response.status).toBe(405);
   expect(response.headers.get("Allow")).toBe("GET, PUT, DELETE");
-  expect((await owner.get("/api/teams/a%2Fb/webhook")).status).toBe(404);
+  expect((await owner.get("/api/teams/a%2Fb/webhooks/merge")).status).toBe(404);
+  expect((await owner.get(`/api/teams/${teamId}/webhooks/otra`)).status).toBe(404);
 });
 
 it("accepts 10 changes per minute from each person and a body of at most 64 KiB", async () => {

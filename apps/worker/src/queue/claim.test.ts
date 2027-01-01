@@ -3,9 +3,11 @@ import { expect, it } from "vitest";
 import {
   connect,
   createTeam,
+  joinAsAdmin,
   joinTeam,
   removeMember,
   revokeConnection,
+  setRole,
 } from "../../test/team-fixture";
 import { beforeWrite, queueAttempt, readAttempt, setClaimExpiry } from "../../test/queue-fixture";
 import type { Actor } from "../auth/actor";
@@ -35,6 +37,34 @@ it("reserves a queued attempt with the policy of the team for five minutes", asy
   const duration = (Date.parse(result.data.expires_at) - before) / 1000;
   expect(duration).toBeGreaterThan(298);
   expect(duration).toBeLessThan(302);
+});
+
+it("reserves a change in review for an hour, and only for the administration", async () => {
+  const author = await joinTeam(await createTeam());
+  const reviewer = await joinAsAdmin(author.teamId);
+  const attemptId = await queueAttempt(author, { queue: "review" });
+  const row = await readAttempt(author.teamId, attemptId);
+  expect(await reserve(author, attemptId)).toEqual(failure("forbidden"));
+  expect(await readAttempt(author.teamId, attemptId)).toEqual(row);
+
+  const before = Date.now();
+  const result = await reserve(reviewer, attemptId);
+  const duration = (Date.parse(result.ok ? result.data.expires_at : "") - before) / 1000;
+  expect(duration).toBeGreaterThan(3598);
+  expect(duration).toBeLessThan(3602);
+  expect((await readAttempt(author.teamId, attemptId))?.queue).toBe("review");
+  expect(await reserve(await joinAsAdmin(author.teamId), attemptId)).toEqual(
+    failure("unavailable"),
+  );
+
+  const other = await queueAttempt(author, { queue: "review" });
+  const late = await claim(
+    beforeWrite(() => setRole(reviewer, "member")),
+    reviewer,
+    { idempotency_key: crypto.randomUUID(), attempt_id: other },
+  );
+  expect(late).toEqual(failure("forbidden"));
+  expect((await readAttempt(author.teamId, other))?.state).toBe("queued");
 });
 
 it("lets only one of two connections win", async () => {

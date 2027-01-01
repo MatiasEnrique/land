@@ -33,9 +33,12 @@ const test = base.extend<{ receiver: Receiver }>({
   },
 });
 
-const address = (page: Page) => page.getByLabel("Dirección del webhook");
-const save = (page: Page) => page.getByRole("button", { name: "Guardar", exact: true });
-const remove = (page: Page) => page.getByRole("button", { name: "Quitar" });
+const notice = (page: Page, name = "Aviso al integrador") => page.getByRole("region", { name });
+const address = (page: Page, name?: string) => notice(page, name).getByLabel("Dirección");
+const save = (page: Page, name?: string) =>
+  notice(page, name).getByRole("button", { name: "Guardar" });
+const remove = (page: Page, name?: string) =>
+  notice(page, name).getByRole("button", { name: "Quitar" });
 
 test("the owner sets, replaces and removes the address with the keyboard", async ({
   arrive,
@@ -84,6 +87,24 @@ test("the owner sets, replaces and removes the address with the keyboard", async
   await expect(remove(page)).toBeHidden();
 });
 
+test("the reviewer has an address of their own", async ({ arrive, receiver }) => {
+  const owner = await arrive("ana");
+  const { page } = owner;
+  const reviewer = "Aviso al revisor";
+  await signIn(owner);
+  await createTeam(owner, "Plataforma");
+  await page.goto("/team");
+  await address(page, reviewer).fill(receiver.url);
+  await save(page, reviewer).click();
+  await expect(notice(page, reviewer)).toContainText(`${receiver.host} recibió una llamada`);
+  await page.reload();
+  await expect(notice(page, reviewer)).toContainText(`Land avisa a ${receiver.host}.`);
+  await expect(save(page)).toBeEnabled();
+  await expect(remove(page)).toBeHidden();
+  await remove(page, reviewer).click();
+  await expect(page.getByText("Listo. Land ya no avisa al revisor.")).toBeVisible();
+});
+
 test("a member does not see the address", async ({ arrive, receiver }) => {
   const owner = await arrive("ana");
   const member = await arrive("bruno");
@@ -113,13 +134,13 @@ test("a save and a removal never run at the same time", async ({ arrive, receive
   await expect(remove(page)).toBeVisible();
 
   await address(page).fill(receiver.url);
-  const saving = await holdNext(page, "**/webhook");
+  const saving = await holdNext(page, "**/webhooks/merge");
   await save(page).click();
   await saving.arrived;
   await expect(remove(page)).toBeDisabled();
   await saving.release();
 
-  const removal = await holdNext(page, "**/webhook");
+  const removal = await holdNext(page, "**/webhooks/merge");
   await remove(page).click();
   await removal.arrived;
   await expect(save(page)).toBeDisabled();
@@ -133,19 +154,19 @@ test("a failure is explained and the form still works", async ({ arrive, receive
   const { page } = owner;
   await signIn(owner);
   await createTeam(owner, "Plataforma");
-  await failNext(page, "**/webhook", 503, "temporarily_unavailable");
+  await failNext(page, "**/webhooks/merge", 503, "temporarily_unavailable");
   await page.goto("/team");
   await expect(page.getByText("Algo salió mal. Probá de nuevo.")).toBeVisible();
 
   await address(page).fill(receiver.url);
-  await failNext(page, "**/webhook", 429, "rate_limited", { "Retry-After": "61" });
+  await failNext(page, "**/webhooks/merge", 429, "rate_limited", { "Retry-After": "61" });
   await save(page).click();
   await expect(page.getByText("Esperá 2 minutos")).toBeVisible();
   await expect(address(page)).toHaveValue(receiver.url);
   await save(page).click();
   await expect(remove(page)).toBeVisible();
 
-  await failNext(page, "**/webhook", 503, "temporarily_unavailable");
+  await failNext(page, "**/webhooks/merge", 503, "temporarily_unavailable");
   await remove(page).click();
   await expect(page.getByText("Algo salió mal. Probá de nuevo.")).toBeVisible();
   await expect(remove(page)).toBeVisible();

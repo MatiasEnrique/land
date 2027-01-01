@@ -57,6 +57,27 @@ TimeoutReject ==
        /\ CanPush(p)
        /\ Resolve(p, "rejected")
 
+\* The claim of the reviewer is used to publish, without an approval.
+SkipReview ==
+  \/ Next
+  \/ /\ Len(publications) < MaxPublications
+     /\ \E i \in Items, w \in Workers :
+          /\ jobs[i].state = "claimed" /\ jobs[i].owners = {w}
+          /\ Start({i}, w, [j \in {i} |-> jobs[i].lease])
+
+\* A correction inherits the approval of the source that it replaces.
+KeepApproval ==
+  \/ Next
+  \/ \E i \in Items :
+       /\ jobs[i].state = "conflict"
+       /\ jobs[i].attempt < MaxAttempts
+       /\ jobs' = [jobs EXCEPT ![i].state = "queued", ![i].attempt = @ + 1]
+       /\ UNCHANGED <<publications, history, refusals>>
+
+\* Witness. A change can be approved, returned, corrected, approved again and published.
+NeverReviewedTwice ==
+  ~(\E i \in Reviewed : jobs[i].state = "integrated" /\ jobs[i].approved = {1, 2})
+
 \* After an explicit rejection a new lease can be granted on the same base.
 NeverReclaimed ==
   ~(\E p \in refusals :

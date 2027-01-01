@@ -12,12 +12,13 @@ import type { Claimed } from "../../test/queue-fixture";
 import {
   connect,
   createTeam,
+  joinAsAdmin,
   joinTeam,
   removeMember,
   revokeConnection,
 } from "../../test/team-fixture";
 import type { Actor } from "../auth/actor";
-import { CLAIM_SECONDS } from "./claim-conditions";
+import { MERGE_CLAIM_SECONDS, REVIEW_CLAIM_SECONDS } from "./claim-conditions";
 import { renew } from "./renew";
 import { failure } from "./result";
 
@@ -28,27 +29,33 @@ const extend = (
   database = env.DB,
 ) => renew(database, actor, { idempotency_key: key, ...pair });
 
-it("extends the claim from now and keeps its ID and policy", async () => {
-  const holder = await joinTeam(await createTeam("squash"));
-  const pair = await holdClaim(holder);
-  await env.DB.prepare("update organization set policy = 'preserve' where id = ?")
-    .bind(holder.teamId)
-    .run();
-  const { now, result } = await inOneSecond(async (second) => {
-    await setClaimExpiry(holder.teamId, pair.attempt_id, 20);
-    return { now: second, result: await extend(holder, pair) };
-  });
-  const expiresAt = now + CLAIM_SECONDS;
-  expect(result).toEqual({
-    ok: true,
-    data: {
-      ...pair,
-      expires_at: new Date(expiresAt * 1000).toISOString().replace(".000Z", "Z"),
-      policy: "squash",
-    },
-  });
-  expect((await readAttempt(holder.teamId, pair.attempt_id))?.expires_at).toBe(expiresAt);
-});
+it.each([
+  ["merge", MERGE_CLAIM_SECONDS],
+  ["review", REVIEW_CLAIM_SECONDS],
+] as const)(
+  "extends a claim to %s from now and keeps its ID and policy",
+  async (queue, seconds) => {
+    const holder = await joinAsAdmin(await createTeam("squash"));
+    const pair = await holdClaim(holder, { queue });
+    await env.DB.prepare("update organization set policy = 'preserve' where id = ?")
+      .bind(holder.teamId)
+      .run();
+    const { now, result } = await inOneSecond(async (second) => {
+      await setClaimExpiry(holder.teamId, pair.attempt_id, 20);
+      return { now: second, result: await extend(holder, pair) };
+    });
+    const expiresAt = now + seconds;
+    expect(result).toEqual({
+      ok: true,
+      data: {
+        ...pair,
+        expires_at: new Date(expiresAt * 1000).toISOString().replace(".000Z", "Z"),
+        policy: "squash",
+      },
+    });
+    expect((await readAttempt(holder.teamId, pair.attempt_id))?.expires_at).toBe(expiresAt);
+  },
+);
 
 it("accepts the last second of a claim and rejects the exact second of its expiry", async () => {
   const holder = await joinTeam(await createTeam());

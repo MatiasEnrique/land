@@ -18,6 +18,7 @@ import type { Claimed } from "../../test/queue-fixture";
 import {
   connect,
   createTeam,
+  joinAsAdmin,
   joinTeam,
   removeMember,
   revokeConnection,
@@ -153,6 +154,15 @@ it.each<{ name: string; spoil: (holder: Actor, item: Claimed) => Promise<Claimed
   const request = newRequest(items);
   expect(await beginPublish(env.DB, holder, request)).toEqual(failure("claims_not_current"));
   await expectUntouched(holder, request, before);
+});
+
+it("authorizes none of a batch with a change that is still in review", async () => {
+  const holder = await joinAsAdmin(await createTeam());
+  const items = [...(await holdBatch(holder, 2)), await holdClaim(holder, { queue: "review" })];
+  const rows = await readItems(holder.teamId, items);
+  const request = newRequest(items);
+  expect(await beginPublish(env.DB, holder, request)).toEqual(failure("claims_not_current"));
+  await expectUntouched(holder, request, rows);
 });
 
 it("accepts the last second of a claim and rejects the exact second of its expiry", async () => {

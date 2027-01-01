@@ -9,7 +9,16 @@ import { beginPublish } from "../src/queue/begin-publish";
 import { failure } from "../src/queue/result";
 import { callTool, connectMcp } from "./mcp-client";
 import { holdClaim, newSha, queueAttempt } from "./queue-fixture";
-import { connect, createTeam, joinTeam, removeMember, revokeConnection } from "./team-fixture";
+import {
+  connect,
+  createTeam,
+  joinAsAdmin,
+  joinTeam,
+  removeMember,
+  reviewChangesOf,
+  revokeConnection,
+  setRole,
+} from "./team-fixture";
 
 const uuid = expect.stringMatching(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
 const time = expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
@@ -91,7 +100,13 @@ const cases: Record<string, ToolCase> = {
         ended_at: 1,
       }),
     }),
-    data: { implementation_id: uuid, attempt_id: uuid, state: "queued", created: true },
+    data: {
+      implementation_id: uuid,
+      attempt_id: uuid,
+      queue: "merge",
+      state: "queued",
+      created: true,
+    },
     foreign: failure("not_found"),
     change: () => ({ source_sha: newSha() }),
   },
@@ -133,6 +148,21 @@ const cases: Record<string, ToolCase> = {
   release: {
     arrange: onClaim,
     data: { attempt_id: uuid, state: "queued" },
+    foreign: failure("not_found"),
+    change: () => ({ claim_id: crypto.randomUUID() }),
+  },
+  approve: {
+    arrange: async (member) => {
+      await setRole(member, "owner");
+      return { ...newKey(), ...(await holdClaim(member, { queue: "review" })) };
+    },
+    data: {
+      attempt_id: uuid,
+      queue: "merge",
+      state: "queued",
+      repo: "github.com/equipo/proyecto",
+      target_ref: "refs/heads/main",
+    },
     foreign: failure("not_found"),
     change: () => ({ claim_id: crypto.randomUUID() }),
   },
@@ -315,4 +345,72 @@ it("takes a change from submit to integrated, with a conflict on the way", async
       ],
     },
   });
+});
+
+it("integrates a reviewed change only after its approval, and its correction after another", async () => {
+  const teamId = await createTeam();
+  const member = await joinTeam(teamId);
+  await reviewChangesOf(member);
+  const author = await openClient(member);
+  const reviewer = await openClient(await joinAsAdmin(teamId));
+  const integrator = await openClient(await joinTeam(teamId));
+  const version = {
+    repo: "github.com/equipo/proyecto",
+    source_ref: "refs/heads/stock",
+    source_sha: newSha(),
+    target_ref: "refs/heads/main",
+  };
+  const claim = async (client: typeof author, attempt_id: string) => ({
+    attempt_id,
+    claim_id: await client.field("claim", { ...newKey(), attempt_id }, "claim_id"),
+  });
+  const waiting = async (client: typeof author, input: JSONObject = {}) => {
+    const page = await client.call("list", input);
+    return page.ok ? page.data["items"] : page;
+  };
+
+  const first = await author.field("submit", { ...newKey(), ...version }, "attempt_id");
+  expect(await waiting(integrator)).toEqual([]);
+  expect(await waiting(reviewer, { queue: "review" })).toMatchObject([
+    { attempt_id: first, queue: "review", state: "queued" },
+  ]);
+  for (const client of [author, integrator]) {
+    expect(await client.call("claim", { ...newKey(), attempt_id: first })).toEqual(
+      failure("forbidden"),
+    );
+  }
+  const review = { ...(await claim(reviewer, first)), reason: "changes_requested" };
+  await reviewer.field("conflict", { ...newKey(), ...review }, "state");
+
+  // The correction is another commit. It waits for its own approval, in front of the rest.
+  await author.field("submit", { ...newKey(), ...version, source_sha: newSha() }, "state");
+  const correction = { ...version, source_sha: newSha(), retry_of: first };
+  const second = await author.field("submit", { ...newKey(), ...correction }, "attempt_id");
+  expect(await waiting(integrator)).toEqual([]);
+  expect(await waiting(reviewer, { queue: "review" })).toMatchObject([
+    { attempt_id: second, retry_of: first },
+    { retry_of: null },
+  ]);
+  const held = await claim(reviewer, second);
+  const candidate = () => ({
+    ...newKey(),
+    publication_id: crypto.randomUUID(),
+    base_sha: newSha(),
+    candidate_sha: newSha(),
+  });
+  expect(await reviewer.call("begin_publish", { ...candidate(), items: [held] })).toEqual(
+    failure("claims_not_current"),
+  );
+  await reviewer.field("approve", { ...newKey(), ...held }, "state");
+
+  // From here it is an ordinary change. A rejected push does not undo the approval.
+  expect(await waiting(integrator)).toMatchObject([{ attempt_id: second, queue: "merge" }]);
+  for (const outcome of ["rejected", "accepted"]) {
+    const batch = { ...candidate(), items: [await claim(integrator, second)] };
+    await integrator.field("begin_publish", batch, "outcome");
+    const evidence = outcome === "accepted" ? "push_accepted" : "push_rejected";
+    const report = { publication_id: batch.publication_id, outcome, evidence };
+    await integrator.field("finish_publish", { ...newKey(), ...report }, "outcome");
+  }
+  expect(await waiting(author, { state: "integrated" })).toMatchObject([{ attempt_id: second }]);
 });

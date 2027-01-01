@@ -18,7 +18,10 @@ export interface Conflicted {
   state: "conflict";
 }
 
-/** Close a claimed attempt that cannot be integrated. Only its author can send a successor. */
+/**
+ * Close a claimed attempt that cannot be integrated, or that did not pass its review. Only its
+ * author can send a successor.
+ */
 export async function conflict(database: D1Database, actor: Actor, input: ConflictInput) {
   const db = createDb(database);
   const { teamId } = actor;

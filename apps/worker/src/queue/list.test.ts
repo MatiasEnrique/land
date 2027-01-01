@@ -73,6 +73,7 @@ it("shows a queued attempt with every public field and nothing else", async () =
           source_ref: "refs/heads/cambio",
           source_sha: values.source_sha,
           target_ref: "refs/heads/main",
+          queue: "merge",
           state: "queued",
           first_queued_at: "2027-01-01T00:00:00Z",
           queued_at: "2027-01-01T00:00:01Z",
@@ -146,6 +147,24 @@ it("filters by effective state and returns the available attempts by default", a
   expect(ids((await readOne(author, { state: "claimed" })).items)).toEqual([active]);
   expect(ids((await readOne(author, { state: "cancelled" })).items)).toEqual([cancelled]);
   expect((await readOne(author, { state: "integrated" })).items).toEqual([]);
+});
+
+it("reads each queue apart, and the merge queue by default", async () => {
+  const author = await joinTeam(await createTeam());
+  const merge = await queueAttempt(author, { first_queued_at: 2 });
+  const review = await queueAttempt(author, { first_queued_at: 1, queue: "review" });
+  const returned = await queueAttempt(author, {
+    ...closed("conflict"),
+    reason: "changes_requested",
+    queue: "review",
+  });
+  const read = async (input: ListInput) => ids((await readOne(author, input)).items);
+  expect(await read({})).toEqual([merge]);
+  expect(await read({ queue: "merge" })).toEqual([merge]);
+  expect(await read({ queue: "review" })).toEqual([review]);
+  expect(await read({ queue: "review", target_ref: "refs/heads/main" })).toEqual([review]);
+  expect(await read({ state: "conflict" })).toEqual([]);
+  expect(await read({ state: "conflict", queue: "review" })).toEqual([returned]);
 });
 
 it("filters by repository and target independently", async () => {
@@ -242,6 +261,7 @@ it("rejects a cursor from another team, operation, filter or text", async () => 
   const rejected = failure("invalid_cursor");
   expect(await read(stranger, { cursor })).toEqual(rejected);
   expect(await read(author, { cursor, state: "claimed" })).toEqual(rejected);
+  expect(await read(author, { cursor, queue: "review" })).toEqual(rejected);
   expect(await read(author, { cursor, repo: "github.com/equipo/proyecto" })).toEqual(rejected);
   expect(await read(author, { cursor, target_ref: "refs/heads/main" })).toEqual(rejected);
   expect(await read(author, { cursor: `${cursor.slice(1)}A` })).toEqual(rejected);

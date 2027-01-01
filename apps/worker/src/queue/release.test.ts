@@ -13,6 +13,7 @@ import type { Claimed } from "../../test/queue-fixture";
 import {
   connect,
   createTeam,
+  joinAsAdmin,
   joinTeam,
   removeMember,
   revokeConnection,
@@ -39,6 +40,16 @@ it("returns the attempt to the queue with its original dates", async () => {
   expect(await readAttempt(holder.teamId, attemptId)).toEqual({
     ...queued,
     execution_id: expect.any(String),
+  });
+});
+
+it("returns a change in review to the review queue", async () => {
+  const reviewer = await joinAsAdmin(await createTeam());
+  const pair = await holdClaim(reviewer, { queue: "review" });
+  await giveBack(reviewer, pair);
+  expect(await readAttempt(reviewer.teamId, pair.attempt_id)).toMatchObject({
+    queue: "review",
+    state: "queued",
   });
 });
 

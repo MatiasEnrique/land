@@ -6,7 +6,13 @@ export type AttemptState =
   | "cancelled"
   | "publishing"
   | "integrated";
-export type ConflictReason = "merge_conflict" | "missing_commit" | "checks_failed";
+/** An attempt waits in `review` until someone approves it, and in `merge` to be integrated. */
+export type Queue = "review" | "merge";
+export type ConflictReason =
+  | "merge_conflict"
+  | "missing_commit"
+  | "checks_failed"
+  | "changes_requested";
 export type PublicationOutcome = "pending" | "accepted" | "rejected";
 export type Evidence = "push_accepted" | "ancestor" | "push_rejected" | "base_advanced";
 
@@ -74,6 +80,7 @@ export interface AttemptTable {
   first_queued_at: number;
   queued_at: number;
   retry_of: string | null;
+  queue: Queue;
   state: AttemptState;
   reason: ConflictReason | null;
   claim_id: string | null;
@@ -114,8 +121,14 @@ interface ReceiptTable {
   expires_at: number;
 }
 
+interface ReviewedMemberTable {
+  team_id: string;
+  user_id: string;
+}
+
 interface WebhookTable {
   team_id: string;
+  queue: Queue;
   url: string;
 }
 
@@ -130,5 +143,6 @@ export interface Database {
   attempt: AttemptTable;
   publication: PublicationTable;
   receipt: ReceiptTable;
+  reviewed_member: ReviewedMemberTable;
   webhook: WebhookTable;
 }

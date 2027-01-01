@@ -8,8 +8,10 @@ import { createMailer } from "./auth/mail";
 import type { Mail } from "./auth/mail";
 import { handleProviderRoute, isProviderRoute } from "./auth/provider-routes";
 import { purgeIdentity } from "./auth/purge";
+import { listReviewedMembers, requireReview, skipReview } from "./auth/reviewed-members";
 import { checkDatabase } from "./db/client";
 import { consume } from "./db/rate-limit";
+import type { Queue } from "./db/schema";
 import { errorResponse, protect, readBody, withBody } from "./http";
 import { createMcp } from "./mcp";
 import type { QueuedChange } from "./mcp";
@@ -23,7 +25,10 @@ const WEBHOOK_CHANGES = { name: "webhook-change", limit: 10, window: 60 };
 const WEBHOOK_CALLS = { name: "webhook-call", limit: 30, window: 60 };
 const PURGE_ROWS = 500;
 const PURGE_ROUNDS = 40;
-const WEBHOOK_PATH = /^\/api\/teams\/([A-Za-z0-9_-]{1,64})\/webhook$/;
+const WEBHOOK_PATH = /^\/api\/teams\/([A-Za-z0-9_-]{1,64})\/webhooks\/(review|merge)$/;
+const REVIEWED_MEMBERS_PATH = /^\/api\/teams\/([A-Za-z0-9_-]{1,64})\/reviewed-members$/;
+const REVIEWED_MEMBER_PATH =
+  /^\/api\/teams\/([A-Za-z0-9_-]{1,64})\/reviewed-members\/([A-Za-z0-9_-]{1,64})$/;
 
 interface Context {
   request: Request;
@@ -42,7 +47,8 @@ interface Route {
   path: RegExp;
   /** Name in the logs. The real path can carry identifiers. */
   operation: string;
-  respond: (context: Context, id: string) => Promise<Response>;
+  /** It receives what the groups of `path` matched. */
+  respond: (context: Context, id: string, detail: string) => Promise<Response>;
 }
 
 const routes: Array<Route> = [
@@ -124,14 +130,16 @@ const routes: Array<Route> = [
     method: "GET",
     path: WEBHOOK_PATH,
     operation: "read_webhook",
-    respond: (context, teamId) =>
-      withUser(context, ({ userId }) => readWebhook(context.database, { userId, teamId })),
+    respond: (context, teamId, queue) =>
+      withUser(context, ({ userId }) =>
+        readWebhook(context.database, { userId, teamId }, asQueue(queue)),
+      ),
   },
   {
     method: "PUT",
     path: WEBHOOK_PATH,
     operation: "save_webhook",
-    respond: (context, teamId) =>
+    respond: (context, teamId, queue) =>
       withUser(context, async ({ userId }) => {
         const { database, secret, origin } = context;
         const wait = await consume(database, secret, WEBHOOK_CHANGES, userId);
@@ -141,15 +149,40 @@ const routes: Array<Route> = [
         const body = await readBody(context.request);
         return body === null
           ? errorResponse("too_large")
-          : saveWebhook(database, { userId, teamId }, { body, origin });
+          : saveWebhook(database, { userId, teamId }, asQueue(queue), { body, origin });
       }),
   },
   {
     method: "DELETE",
     path: WEBHOOK_PATH,
     operation: "remove_webhook",
+    respond: (context, teamId, queue) =>
+      withUser(context, ({ userId }) =>
+        removeWebhook(context.database, { userId, teamId }, asQueue(queue)),
+      ),
+  },
+  {
+    method: "GET",
+    path: REVIEWED_MEMBERS_PATH,
+    operation: "list_reviewed_members",
     respond: (context, teamId) =>
-      withUser(context, ({ userId }) => removeWebhook(context.database, { userId, teamId })),
+      withUser(context, ({ userId }) => listReviewedMembers(context.database, { userId, teamId })),
+  },
+  {
+    method: "PUT",
+    path: REVIEWED_MEMBER_PATH,
+    operation: "require_review",
+    respond: (context, teamId, memberId) =>
+      withUser(context, ({ userId }) =>
+        requireReview(context.database, { userId, teamId }, memberId),
+      ),
+  },
+  {
+    method: "DELETE",
+    path: REVIEWED_MEMBER_PATH,
+    operation: "skip_review",
+    respond: (context, teamId, memberId) =>
+      withUser(context, ({ userId }) => skipReview(context.database, { userId, teamId }, memberId)),
   },
 ];
 
@@ -239,8 +272,8 @@ function findRoute(
   const matches = routes.filter(({ path }) => path.test(url.pathname));
   const route = matches.find(({ method }) => method === request.method);
   if (route !== undefined) {
-    const id = route.path.exec(url.pathname)?.[1] ?? "";
-    return { operation: route.operation, respond: (context) => route.respond(context, id) };
+    const [, id = "", detail = ""] = route.path.exec(url.pathname) ?? [];
+    return { operation: route.operation, respond: (context) => route.respond(context, id, detail) };
   }
   const Allow = matches.map(({ method }) => method).join(", ");
   return {
@@ -349,9 +382,14 @@ function answerMcp(context: Context) {
   });
 }
 
+/** The path of a webhook only matches these two names. */
+function asQueue(name: string): Queue {
+  return name === "review" ? "review" : "merge";
+}
+
 /**
- * Wake up the integrator of a team. The change is already in the queue, so a failure only means
- * that the integrator finds it in its next round.
+ * Wake up the agent that waits for a queue. The change is already there, so a failure only means
+ * that the agent finds it in its next round.
  */
 async function announce(
   { database, secret, requestId }: Context,
@@ -360,11 +398,12 @@ async function announce(
 ) {
   let result: string;
   try {
-    const url = await findWebhook(database, teamId);
+    const url = await findWebhook(database, teamId, change.queue);
     if (url === null) {
       return;
     }
-    if ((await consume(database, secret, WEBHOOK_CALLS, teamId)) !== null) {
+    const counter = `${teamId}:${change.queue}`;
+    if ((await consume(database, secret, WEBHOOK_CALLS, counter)) !== null) {
       result = "rate_limited";
     } else {
       result = (await callWebhook(url, { event: "queued", ...change })) ? "ok" : "failed";

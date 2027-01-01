@@ -1,26 +1,36 @@
 import { accountConfirmed } from "./session";
 import { announce, silence } from "./view";
 
-/**
- * Disables the button, or its whole fieldset, while the work is in flight. Browsers drop the focus
- * of a disabled control, so give it back unless the work moved it somewhere else.
- */
+/** Disables the button, or its whole fieldset, and says what it is doing. */
 export async function whileBusy(
   button: HTMLButtonElement,
   label: string,
   work: () => Promise<void>,
 ): Promise<void> {
   const idleLabel = button.textContent;
-  const control = button.closest("fieldset") ?? button;
+  button.textContent = label;
+  try {
+    await whileDisabled(button.closest("fieldset") ?? button, work);
+  } finally {
+    button.textContent = idleLabel;
+  }
+}
+
+/**
+ * Disables a control while the work is in flight. Browsers drop the focus of a disabled control,
+ * so give it back unless the work moved it somewhere else.
+ */
+export async function whileDisabled(
+  control: HTMLButtonElement | HTMLFieldSetElement | HTMLInputElement,
+  work: () => Promise<void>,
+): Promise<void> {
   const focused = document.querySelector<HTMLElement>(":focus");
   control.disabled = true;
-  button.textContent = label;
   try {
     await accountConfirmed();
     await work();
   } finally {
     control.disabled = false;
-    button.textContent = idleLabel;
     const lostFocus =
       document.activeElement === document.body || document.activeElement === focused;
     if (lostFocus && control.contains(focused)) {

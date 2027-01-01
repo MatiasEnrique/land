@@ -3,7 +3,7 @@ import type { Expression, SqlBool } from "kysely";
 import { hasAccess } from "../auth/access";
 import type { Actor } from "../auth/actor";
 import { createDb, runBatch } from "../db/client";
-import type { AttemptState, ConflictReason } from "../db/schema";
+import type { AttemptState, ConflictReason, Queue } from "../db/schema";
 import { effectiveState } from "./claim-conditions";
 import { publicationSql } from "./publication";
 import type { Publication } from "./publication";
@@ -18,6 +18,7 @@ export interface Attempt {
   source_ref: string;
   source_sha: string;
   target_ref: string;
+  queue: Queue;
   state: AttemptState;
   first_queued_at: string;
   queued_at: string;
@@ -51,6 +52,7 @@ const attemptSql = sql<string>`json_object(
   'source_ref', attempt.source_ref,
   'source_sha', attempt.source_sha,
   'target_ref', attempt.target_ref,
+  'queue', attempt.queue,
   'state', ${effectiveState},
   'first_queued_at', ${timeSql(sql`attempt.first_queued_at`)},
   'queued_at', ${timeSql(sql`attempt.queued_at`)},

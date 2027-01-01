@@ -49,7 +49,7 @@ it("goes from the 401 challenge to the tools of the chosen team", async () => {
   const mcp = await connectMcp(fetchWorker, { baseUrl: ORIGIN, token: tokens.access_token });
   try {
     const { tools } = await mcp.listTools();
-    expect(tools).toHaveLength(11);
+    expect(tools).toHaveLength(12);
     expect((await mcp.callTool({ name: "land_status" })).content).toEqual([
       { type: "text", text: "ok" },
     ]);

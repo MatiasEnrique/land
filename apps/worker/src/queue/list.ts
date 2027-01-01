@@ -1,7 +1,7 @@
 import { sql } from "kysely";
 import type { SqlBool } from "kysely";
 import type { Actor } from "../auth/actor";
-import type { AttemptState } from "../db/schema";
+import type { AttemptState, Queue } from "../db/schema";
 import { DEFAULT_PAGE_SIZE, isPageSize, readPage } from "./attempt";
 import type { Page } from "./attempt";
 import { effectiveState, isAvailable } from "./claim-conditions";
@@ -11,6 +11,7 @@ import { failure } from "./result";
 import type { Result } from "./result";
 
 export interface ListInput {
+  queue?: Queue | undefined;
   repo?: string | undefined;
   target_ref?: string | undefined;
   state?: AttemptState | undefined;
@@ -24,11 +25,18 @@ type SortKey = [isFirstAttempt: 0 | 1, firstQueuedAt: number, attemptId: string]
 const isFirstAttempt = sql<SqlBool>`(attempt.retry_of is null)`;
 const age = sql`attempt.first_queued_at, attempt.attempt_id`;
 
-/** Read the attempts of the team in one effective state. By default, the available ones. */
+/** Read one queue of the team in one effective state. By default, what can be integrated now. */
 export async function list(
   database: D1Database,
   actor: Actor,
-  { repo, target_ref: targetRef, state = "queued", limit = DEFAULT_PAGE_SIZE, cursor }: ListInput,
+  {
+    queue = "merge",
+    repo,
+    target_ref: targetRef,
+    state = "queued",
+    limit = DEFAULT_PAGE_SIZE,
+    cursor,
+  }: ListInput,
   cursorSecret: string,
 ): Promise<Result<Page>> {
   if (
@@ -38,8 +46,8 @@ export async function list(
   ) {
     return failure("invalid_input");
   }
-  const scope = ["list", actor.teamId, repo ?? null, targetRef ?? null, state];
-  const conditions = [isInState(state)];
+  const scope = ["list", actor.teamId, queue, repo ?? null, targetRef ?? null, state];
+  const conditions = [sql<SqlBool>`attempt.queue = ${queue}`, isInState(state)];
   if (repo !== undefined) {
     conditions.push(sql`attempt.repo = ${repo}`);
   }

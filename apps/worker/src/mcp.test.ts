@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { callTool, connectMcp, isValid, revisions } from "../test/mcp-client";
 import { queueAttempt } from "../test/queue-fixture";
-import { createTeam, joinTeam } from "../test/team-fixture";
+import { createTeam, joinAsAdmin, joinTeam, reviewChangesOf } from "../test/team-fixture";
 import type { Actor } from "./auth/actor";
 import { createMcp } from "./mcp";
 import type { McpOptions } from "./mcp";
@@ -35,6 +35,7 @@ async function connect(options: Partial<McpOptions> = {}, revision?: string) {
   );
 }
 
+const newKey = () => ({ idempotency_key: crypto.randomUUID() });
 const submission = {
   idempotency_key: key,
   repo: "github.com/equipo/proyecto",
@@ -73,6 +74,7 @@ const attempt = {
   source_ref: submission.source_ref,
   source_sha: sha,
   target_ref: submission.target_ref,
+  queue: "merge",
   state: "queued",
   first_queued_at: time,
   queued_at: time,
@@ -89,7 +91,13 @@ const contract: Record<string, { input: JSONObject; data: JSONObject; errors: Ar
   {
     submit: {
       input: submission,
-      data: { implementation_id: id, attempt_id: id, state: "queued", created: true },
+      data: {
+        implementation_id: id,
+        attempt_id: id,
+        queue: "review",
+        state: "queued",
+        created: true,
+      },
       errors: ["key_reused", "invalid_input", "not_found", "invalid_retry"],
     },
     list: { input: {}, data: page, errors: ["invalid_input", "invalid_cursor"] },
@@ -113,6 +121,17 @@ const contract: Record<string, { input: JSONObject; data: JSONObject; errors: Ar
       input: reservation,
       data: { attempt_id: id, state: "queued" },
       errors: ["key_reused", "not_found", "claim_lost"],
+    },
+    approve: {
+      input: reservation,
+      data: {
+        attempt_id: id,
+        queue: "merge",
+        state: "queued",
+        repo: submission.repo,
+        target_ref: submission.target_ref,
+      },
+      errors: ["key_reused", "not_found", "invalid_state", "claim_lost"],
     },
     conflict: {
       input: { ...reservation, reason: "merge_conflict" },
@@ -191,7 +210,7 @@ describe("discovery", () => {
       const named = (hint: "readOnlyHint" | "destructiveHint" | "idempotentHint") =>
         listed.filter((tool) => tool.annotations?.[hint] === true).map((tool) => tool.name);
       expect(named("readOnlyHint")).toEqual(["land_status", "list", "status"]);
-      expect(named("destructiveHint")).toEqual(["cancel", "conflict", "finish_publish"]);
+      expect(named("destructiveHint")).toEqual(["cancel", "approve", "conflict", "finish_publish"]);
       expect(named("idempotentHint")).toEqual(
         tools.filter((name) => name !== "list" && name !== "status"),
       );
@@ -235,6 +254,7 @@ describe("arguments outside the schema", () => {
     ["list", "a limit in text", { limit: "10" }],
     ["list", "a null repo", { repo: null }],
     ["list", "an unknown state", { state: "expired" }],
+    ["list", "an unknown queue", { queue: "both" }],
     ["list", "a long cursor", { cursor: "a".repeat(1025) }],
     ["status", "an empty ID", { implementation_id: "" }],
     ["status", "a long ID", { implementation_id: "a".repeat(129) }],
@@ -363,7 +383,34 @@ it("tells that a change is queued once, and not for a version that was already t
       ok: false,
     });
     const { repo, target_ref } = submission;
-    expect(onQueued.mock.calls).toEqual([[{ repo, target_ref }]]);
+    expect(onQueued.mock.calls).toEqual([[{ queue: "merge", repo, target_ref }]]);
+  } finally {
+    await client.close();
+  }
+});
+
+it("tells when a change waits for a review and when its approval queues it", async () => {
+  const actor = await joinAsAdmin(await createTeam());
+  await reviewChangesOf(actor);
+  const onQueued = vi.fn();
+  const client = await connect({ actor, onQueued });
+  try {
+    const submitted = await callTool(client, "submit", submission);
+    expect(submitted).toMatchObject({ data: { queue: "review", created: true } });
+    const attempt = { attempt_id: submitted.ok ? String(submitted.data["attempt_id"]) : "" };
+    const claimed = await callTool(client, "claim", { ...newKey(), ...attempt });
+    const claim = { claim_id: claimed.ok ? String(claimed.data["claim_id"]) : "" };
+    expect(await callTool(client, "approve", { ...newKey(), ...attempt, claim_id: id })).toEqual(
+      failure("claim_lost"),
+    );
+    expect(await callTool(client, "approve", { ...newKey(), ...attempt, ...claim })).toMatchObject({
+      data: { queue: "merge" },
+    });
+    const { repo, target_ref } = submission;
+    expect(onQueued.mock.calls).toEqual([
+      [{ queue: "review", repo, target_ref }],
+      [{ queue: "merge", repo, target_ref }],
+    ]);
   } finally {
     await client.close();
   }

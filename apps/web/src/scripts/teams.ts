@@ -35,6 +35,9 @@ export interface ReceivedInvitation {
   expires_at: string;
 }
 
+/** Each queue has its own agent waiting for it, and its own address. */
+export type Queue = "review" | "merge";
+
 export interface Webhook {
   /** The server never sends the rest of the address. */
   host: string | null;
@@ -134,18 +137,37 @@ export async function savePolicy(teamId: string, policy: Policy): Promise<Outcom
   return reply.ok ? { ok: true, data: reply.data.policy } : reply;
 }
 
-const webhookPath = (teamId: string): string => `/api/teams/${encodeURIComponent(teamId)}/webhook`;
+const teamPath = (teamId: string): string => `/api/teams/${encodeURIComponent(teamId)}`;
+const webhookPath = (teamId: string, queue: Queue): string =>
+  `${teamPath(teamId)}/webhooks/${queue}`;
 
-export function readWebhook(teamId: string): Promise<Outcome<Webhook>> {
-  return askLand<Webhook>(webhookPath(teamId));
+export function readWebhook(teamId: string, queue: Queue): Promise<Outcome<Webhook>> {
+  return askLand<Webhook>(webhookPath(teamId, queue));
 }
 
-export function saveWebhook(teamId: string, url: string): Promise<Outcome<Webhook>> {
-  return askLand<Webhook>(webhookPath(teamId), { method: "PUT", body: JSON.stringify({ url }) });
+export function saveWebhook(teamId: string, queue: Queue, url: string): Promise<Outcome<Webhook>> {
+  const body = JSON.stringify({ url });
+  return askLand<Webhook>(webhookPath(teamId, queue), { method: "PUT", body });
 }
 
-export function removeWebhook(teamId: string): Promise<Outcome<unknown>> {
-  return requestLand(webhookPath(teamId), { method: "DELETE" });
+export function removeWebhook(teamId: string, queue: Queue): Promise<Outcome<unknown>> {
+  return requestLand(webhookPath(teamId, queue), { method: "DELETE" });
+}
+
+/** Returns the users whose changes the team reviews. */
+export async function readReviewedMembers(teamId: string): Promise<Outcome<Array<string>>> {
+  const reply = await askLand<{ user_ids: Array<string> }>(`${teamPath(teamId)}/reviewed-members`);
+  return reply.ok ? { ok: true, data: reply.data.user_ids } : reply;
+}
+
+export function reviewMember(
+  teamId: string,
+  userId: string,
+  reviewed: boolean,
+): Promise<Outcome<unknown>> {
+  return requestLand(`${teamPath(teamId)}/reviewed-members/${encodeURIComponent(userId)}`, {
+    method: reviewed ? "PUT" : "DELETE",
+  });
 }
 
 export function readInvitation(): Promise<Outcome<ReceivedInvitation>> {

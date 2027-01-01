@@ -9,6 +9,7 @@ import { finishPublish } from "../src/queue/finish-publish";
 import { list } from "../src/queue/list";
 import type { ListInput } from "../src/queue/list";
 import { purgeHistory } from "../src/queue/purge";
+import { failure } from "../src/queue/result";
 import { status } from "../src/queue/status";
 import { submit } from "../src/queue/submit";
 import { holdClaim, newSha, publishAttempts, queueAttempt, readAttempt } from "./queue-fixture";
@@ -74,7 +75,7 @@ it("applies the queue migration over a database that only has identities", async
 
 /** Every attempt and every index of its table. */
 async function readAttempts() {
-  const [rows, indexes] = await env.DB.batch([
+  const [rows, indexes] = await env.DB.batch<Partial<AttemptTable> & { name?: string }>([
     env.DB.prepare("select * from attempt order by team_id, attempt_id"),
     env.DB.prepare(
       `select name, sql from sqlite_schema
@@ -113,7 +114,7 @@ it("keeps the history and the work in progress when it adds a reason", async () 
 
   const before = await readAttempts();
   expect(before.rows).toHaveLength(7);
-  await applyD1Migrations(env.DB, migrations);
+  await applyD1Migrations(env.DB, migrations.slice(0, 3));
   expect(await readAttempts()).toEqual(before);
 
   expect((await env.DB.prepare("pragma foreign_key_check").all()).results).toEqual([]);
@@ -128,6 +129,51 @@ it("keeps the history and the work in progress when it adds a reason", async () 
   ).rejects.toThrow("FOREIGN KEY constraint failed");
   expect(await readAttempt(author.teamId, current)).toMatchObject({ retry_of: second });
   await queueAttempt(author, { ...conflict, reason: "checks_failed" });
+});
+
+it("puts what was already there in the merge queue when it adds the review queue", async () => {
+  await dropTables();
+  await applyD1Migrations(env.DB, migrations.slice(0, 4));
+  const author = await joinTeam(await createTeam());
+  const conflict = { state: "conflict", reason: "checks_failed", ended_at: 1 } as const;
+  const first = await queueAttempt(author, conflict);
+  await queueAttempt(author, { ...claimed, retry_of: first, attempt_number: 2 });
+  await publishAttempts(author, [await queueAttempt(author)], false);
+  await publishAttempts(author, [await queueAttempt(author)], true);
+  const url = "https://hooks.example.com/secreto";
+  const receipt = `insert into receipt values (?, 'grant', ?, ?, 'hash', ?, 1, 2)`;
+  const submitted = { ok: true, data: { attempt_id: first, state: "queued", created: true } };
+  const released = { ok: true, data: { attempt_id: first, state: "queued" } };
+  const rejected = failure("invalid_retry");
+  await env.DB.batch([
+    env.DB.prepare("insert into webhook values (?, ?)").bind(author.teamId, url),
+    ...[
+      ["submit", "a", submitted],
+      ["submit", "b", rejected],
+      ["release", "a", released],
+    ].map(([operation, key, result]) =>
+      env.DB.prepare(receipt).bind(author.teamId, operation, key, JSON.stringify(result)),
+    ),
+  ]);
+
+  const before = await readAttempts();
+  await applyD1Migrations(env.DB, migrations);
+  const after = await readAttempts();
+  expect(after.rows).toEqual(before.rows?.map((row) => ({ ...row, queue: "merge" })));
+  expect(after.indexes?.map((index) => index.name)).toEqual(
+    before.indexes?.map((index) => index.name),
+  );
+  expect((await env.DB.prepare("pragma foreign_key_check").all()).results).toEqual([]);
+  expect((await env.DB.prepare("select * from webhook").all()).results).toEqual([
+    { team_id: author.teamId, queue: "merge", url },
+  ]);
+  const receipts = await env.DB.prepare(
+    "select result_json from receipt order by operation desc, idempotency_key",
+  ).all<{ result_json: string }>();
+  expect(`[${receipts.results.map((row) => row.result_json).join()}]`).toBe(
+    JSON.stringify([{ ok: true, data: { ...submitted.data, queue: "merge" } }, rejected, released]),
+  );
+  await queueAttempt(author, { ...conflict, queue: "review", reason: "changes_requested" });
 });
 
 it.each<[string, Partial<AttemptTable>]>([
@@ -149,7 +195,7 @@ it.each<[string, Partial<AttemptTable>]>([
   await expect(queueAttempt(author, values)).rejects.toThrow("CHECK constraint failed");
 });
 
-it.each(["state = 'lost'", "state = 'conflict', reason = 'lost', ended_at = 1"])(
+it.each(["state = 'lost'", "queue = 'lost'", "state = 'conflict', reason = 'lost', ended_at = 1"])(
   "rejects the unknown value in %s",
   async (change) => {
     const attemptId = await queueAttempt(await joinTeam(await createTeam()));
@@ -157,6 +203,16 @@ it.each(["state = 'lost'", "state = 'conflict', reason = 'lost', ended_at = 1"])
     await expect(update.bind(attemptId).run()).rejects.toThrow("CHECK constraint failed");
   },
 );
+
+it("rejects publishing a change that is still in review", async () => {
+  const author = await joinTeam(await createTeam());
+  const attemptId = await queueAttempt(author, { queue: "review" });
+  for (const accepted of [false, true]) {
+    await expect(publishAttempts(author, [attemptId], accepted)).rejects.toThrow(
+      "CHECK constraint failed",
+    );
+  }
+});
 
 it("rejects a first attempt that has a previous one", async () => {
   const author = await joinTeam(await createTeam());
@@ -349,10 +405,10 @@ it("reads the queue through indexes, in order and from the position of the curso
   const target = { repo: "github.com/equipo/r1", target_ref: "refs/heads/main" };
   const byAge = "<expr>=? AND (first_queued_at,attempt_id)>(?,?)";
   const cases: Array<[ListInput, string]> = [
-    [{}, "attempt_team_order_idx (team_id=?"],
-    [target, "attempt_target_order_idx (team_id=? AND repo=? AND target_ref=?"],
-    [{ state: "conflict" }, "attempt_team_state_idx (team_id=? AND state=?"],
-    [{ state: "conflict", ...target }, "attempt_team_state_idx (team_id=? AND state=?"],
+    [{}, "attempt_team_order_idx (team_id=? AND queue=?"],
+    [target, "attempt_target_order_idx (team_id=? AND queue=? AND repo=? AND target_ref=?"],
+    [{ state: "conflict" }, "attempt_team_state_idx (team_id=? AND queue=? AND state=?"],
+    [{ state: "conflict", ...target }, "attempt_team_state_idx (team_id=? AND queue=? AND state=?"],
   ];
   for (const [input, index] of cases) {
     const first = await list(env.DB, author, { ...input, limit: 2 }, "secret");

@@ -58,3 +58,21 @@ export async function revokeConnection({ grantId }: Actor) {
     .bind(grantId)
     .run();
 }
+
+export async function setRole({ membershipId }: Actor, role: string) {
+  await env.DB.prepare("update member set role = ? where id = ?").bind(role, membershipId).run();
+}
+
+/** Add a user who administers the team, like the one behind a reviewer. */
+export async function joinAsAdmin(teamId: string) {
+  const actor = await joinTeam(teamId);
+  await setRole(actor, "admin");
+  return actor;
+}
+
+/** Send the next changes of a member to the review queue. */
+export async function reviewChangesOf({ teamId, userId }: Actor) {
+  await env.DB.prepare("insert into reviewed_member (team_id, user_id) values (?, ?)")
+    .bind(teamId, userId)
+    .run();
+}

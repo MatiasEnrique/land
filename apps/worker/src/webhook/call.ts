@@ -1,6 +1,8 @@
-/** What Land tells the integrator of a team. It lists the queue to know the rest. */
+import type { Queue } from "../db/schema";
+
+/** What Land tells the agent that waits for a queue. It lists that queue to know the rest. */
 export type WebhookEvent =
-  | { event: "queued"; repo: string; target_ref: string }
+  | { event: "queued"; queue: Queue; repo: string; target_ref: string }
   // Land sends it before it stores an address, to know that someone answers there.
   | { event: "test" };
 

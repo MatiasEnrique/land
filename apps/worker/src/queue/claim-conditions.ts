@@ -3,13 +3,20 @@ import type { SqlBool } from "kysely";
 import type { Actor } from "../auth/actor";
 import type { AttemptState } from "../db/schema";
 
-/** Seconds a claim lasts. Clients should renew it every two minutes. */
-export const CLAIM_SECONDS = 300;
+/** Seconds a claim lasts to integrate. Clients should renew it every two minutes. */
+export const MERGE_CLAIM_SECONDS = 300;
+/** A review waits for other agents, so its claim lasts long enough to read a whole change. */
+export const REVIEW_CLAIM_SECONDS = 3600;
+
+/** When a claim taken or renewed now expires. */
+export const newExpiry = sql<number>`unixepoch() + iif(
+  attempt.queue = 'review', ${REVIEW_CLAIM_SECONDS}, ${MERGE_CLAIM_SECONDS}
+)`;
 
 /** A claim is valid while `now < expires_at`. At that exact second it has already expired. */
 const expired = sql<SqlBool>`(attempt.state = 'claimed' and attempt.expires_at <= unixepoch())`;
 
-/** An integrator can take the attempt. */
+/** Someone can take the attempt. */
 export const isAvailable = sql<SqlBool>`(attempt.state = 'queued' or ${expired})`;
 
 /** The state clients see. An expired claim is `queued` even if the row was not updated. */

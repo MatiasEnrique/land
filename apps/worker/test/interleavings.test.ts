@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../src/auth/actor";
+import { approve } from "../src/queue/approve";
 import { beginPublish } from "../src/queue/begin-publish";
 import { cancel } from "../src/queue/cancel";
 import { claim } from "../src/queue/claim";
@@ -13,6 +14,7 @@ import { failure } from "../src/queue/result";
 import { submit } from "../src/queue/submit";
 import {
   beforeWrite,
+  claimAttempt,
   holdClaim,
   inOneSecond,
   newSha,
@@ -21,7 +23,7 @@ import {
   setClaimExpiry,
 } from "./queue-fixture";
 import type { Claimed } from "./queue-fixture";
-import { connect, createTeam, joinTeam } from "./team-fixture";
+import { connect, createTeam, joinAsAdmin, joinTeam, setRole } from "./team-fixture";
 
 type Run<T> = (database: D1Database) => Promise<T>;
 
@@ -103,7 +105,10 @@ async function expectConsistent(teamId: string) {
          and publication.publication_id = attempt.publication_id
          and publication.outcome = 'pending'
          and item.value ->> 'attempt_id' = attempt.attempt_id
-     )`,
+     )
+     union all
+     select attempt_id from attempt
+     where team_id = ?1 and queue = 'review' and state in ('publishing', 'integrated')`,
   )
     .bind(teamId)
     .all();
@@ -203,6 +208,46 @@ describe.each(orders)("two writes when %s goes ahead", (ahead) => {
       expect(claimed).toMatchObject({ ok: true, data: { claim_id: stored?.claim_id } });
       expect(stored?.claimed_by_grant_id).toBe(other.grantId);
     }
+  });
+
+  it("approves a change or withdraws it from review", async () => {
+    const reviewer = await joinAsAdmin(await createTeam());
+    const author = await joinTeam(reviewer.teamId);
+    const attemptId = await queueAttempt(author, { queue: "review" });
+    const pair = await claimAttempt(reviewer, attemptId);
+    const [approved, cancelled] = await race(
+      ahead,
+      (database) => approve(database, reviewer, { ...newKey(), ...pair }),
+      (database) => cancel(database, author, { ...newKey(), attempt_id: attemptId }),
+    );
+    // The author can also withdraw what is already approved.
+    expect(cancelled).toMatchObject({ ok: true });
+    if (ahead !== "neither") {
+      expect(approved.ok).toBe(ahead === "first");
+    }
+    expect(approved.ok || approved).toEqual(approved.ok || failure("claim_lost"));
+    expect(await readAttempt(reviewer.teamId, attemptId)).toMatchObject({
+      queue: approved.ok ? "merge" : "review",
+      state: "cancelled",
+    });
+  });
+
+  it("keeps one verdict of two about the same review", async () => {
+    const reviewer = await joinAsAdmin(await createTeam());
+    const pair = await holdClaim(reviewer, { queue: "review" });
+    const reason = "changes_requested" as const;
+    const [approved, returned] = await race(
+      ahead,
+      (database) => approve(database, reviewer, { ...newKey(), ...pair }),
+      (database) => conflict(database, reviewer, { ...newKey(), ...pair, reason }),
+    );
+    expectOneWinner(ahead, approved, returned);
+    expect(approved.ok ? returned : approved).toEqual(failure("claim_lost"));
+    expect(await readAttempt(reviewer.teamId, pair.attempt_id)).toMatchObject(
+      approved.ok
+        ? { queue: "merge", state: "queued", reason: null }
+        : { queue: "review", state: "conflict", reason },
+    );
   });
 
   it("keeps one correction of a conflict", async () => {
@@ -343,6 +388,17 @@ const writes: Array<{
     prepare: async (actor, key) => {
       const input = { ...key, attempt_id: await queueAttempt(actor) };
       return (database) => cancel(database, actor, input);
+    },
+  },
+  {
+    name: "approve",
+    operation: "approve",
+    statements: 3,
+    states: ["queued"],
+    prepare: async (actor, key) => {
+      await setRole(actor, "admin");
+      const input = { ...key, ...(await holdClaim(actor, { queue: "review" })) };
+      return (database) => approve(database, actor, input);
     },
   },
   {

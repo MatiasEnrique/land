@@ -16,7 +16,7 @@ export interface Released {
   state: "queued";
 }
 
-/** Return a claimed attempt to the queue. It keeps its dates, so it keeps its place. */
+/** Return a claimed attempt to its queue. It keeps its dates, so it keeps its place. */
 export async function release(database: D1Database, actor: Actor, input: ReleaseInput) {
   const db = createDb(database);
   const { teamId } = actor;

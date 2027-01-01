@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createTeam, joinTeam, removeMember } from "../../test/team-fixture";
+import { createTeam, joinTeam, removeMember, setRole } from "../../test/team-fixture";
 import type { Actor } from "../auth/actor";
 import { findWebhook, readWebhook, removeWebhook, saveWebhook } from "./settings";
 
@@ -13,9 +13,6 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-const setRole = (actor: Actor, role: string) =>
-  env.DB.prepare("update member set role = ? where id = ?").bind(role, actor.membershipId).run();
-
 async function joinAs(role: string, teamId?: string) {
   const actor = await joinTeam(teamId ?? (await createTeam()));
   await setRole(actor, role);
@@ -23,16 +20,16 @@ async function joinAs(role: string, teamId?: string) {
 }
 
 const save = (actor: Actor, body: unknown = { url }) =>
-  saveWebhook(env.DB, actor, {
+  saveWebhook(env.DB, actor, "merge", {
     body: new TextEncoder().encode(JSON.stringify(body)).buffer,
     origin,
   });
 
 it.each(["owner", "admin"])("lets the %s set, replace and remove the address", async (role) => {
   const actor = await joinAs(role);
-  expect(await (await readWebhook(env.DB, actor)).json()).toEqual({ host: null });
+  expect(await (await readWebhook(env.DB, actor, "merge")).json()).toEqual({ host: null });
   expect(await (await save(actor)).json()).toEqual({ host: "hooks.example.com" });
-  expect(await findWebhook(env.DB, actor.teamId)).toBe(url);
+  expect(await findWebhook(env.DB, actor.teamId, "merge")).toBe(url);
   expect(send).toHaveBeenCalledExactlyOnceWith(
     url,
     expect.objectContaining({ body: '{"event":"test"}' }),
@@ -41,12 +38,12 @@ it.each(["owner", "admin"])("lets the %s set, replace and remove the address", a
   expect(await (await save(actor, { url: "https://otro.example.com/x" })).json()).toEqual({
     host: "otro.example.com",
   });
-  const shown = await (await readWebhook(env.DB, actor)).text();
+  const shown = await (await readWebhook(env.DB, actor, "merge")).text();
   expect(shown).toBe('{"host":"otro.example.com"}');
 
   for (const _ of ["first", "again"]) {
-    expect((await removeWebhook(env.DB, actor)).status).toBe(204);
-    expect(await findWebhook(env.DB, actor.teamId)).toBeNull();
+    expect((await removeWebhook(env.DB, actor, "merge")).status).toBe(204);
+    expect(await findWebhook(env.DB, actor.teamId, "merge")).toBeNull();
   }
 });
 
@@ -61,16 +58,16 @@ it("denies members and other teams without calling anyone", async () => {
     { ...owner, teamId: "desconocido" },
   ]) {
     for (const response of [
-      await readWebhook(env.DB, actor),
+      await readWebhook(env.DB, actor, "merge"),
       await save(actor, { url: "https://otro.example.com/" }),
-      await removeWebhook(env.DB, actor),
+      await removeWebhook(env.DB, actor, "merge"),
     ]) {
       expect(response.status).toBe(403);
       expect(await response.json()).toEqual({ code: "forbidden" });
     }
   }
   expect(send).not.toHaveBeenCalled();
-  expect(await findWebhook(env.DB, owner.teamId)).toBe(url);
+  expect(await findWebhook(env.DB, owner.teamId, "merge")).toBe(url);
 });
 
 it("keeps the previous address when the new one is invalid or does not answer", async () => {
@@ -88,7 +85,7 @@ it("keeps the previous address when the new one is invalid or does not answer", 
   const response = await save(owner, { url: "https://otro.example.com/" });
   expect(response.status).toBe(422);
   expect(await response.json()).toEqual({ code: "webhook_failed" });
-  expect(await findWebhook(env.DB, owner.teamId)).toBe(url);
+  expect(await findWebhook(env.DB, owner.teamId, "merge")).toBe(url);
 });
 
 it.each([
@@ -101,12 +98,25 @@ it.each([
     return new Response();
   });
   expect((await save(owner)).status).toBe(403);
-  expect(await findWebhook(env.DB, owner.teamId)).toBeNull();
+  expect(await findWebhook(env.DB, owner.teamId, "merge")).toBeNull();
+});
+
+it("keeps one address for each queue", async () => {
+  const owner = await joinAs("owner");
+  await save(owner);
+  const review = new TextEncoder().encode('{"url":"https://revisa.example.com/x"}').buffer;
+  await saveWebhook(env.DB, owner, "review", { body: review, origin });
+  expect(await (await readWebhook(env.DB, owner, "review")).json()).toEqual({
+    host: "revisa.example.com",
+  });
+  await removeWebhook(env.DB, owner, "merge");
+  expect(await findWebhook(env.DB, owner.teamId, "merge")).toBeNull();
+  expect(await findWebhook(env.DB, owner.teamId, "review")).toBe("https://revisa.example.com/x");
 });
 
 it("disappears with its team", async () => {
   const owner = await joinAs("owner");
   await save(owner);
   await env.DB.prepare("delete from organization where id = ?").bind(owner.teamId).run();
-  expect(await findWebhook(env.DB, owner.teamId)).toBeNull();
+  expect(await findWebhook(env.DB, owner.teamId, "merge")).toBeNull();
 });

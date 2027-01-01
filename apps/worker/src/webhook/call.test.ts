@@ -7,7 +7,12 @@ afterEach(() => vi.restoreAllMocks());
 
 it("sends one JSON message, without following redirects or waiting forever", async () => {
   const send = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("listo"));
-  const event = { event: "queued", repo: "github.com/a/b", target_ref: "refs/heads/main" } as const;
+  const event = {
+    event: "queued",
+    queue: "merge",
+    repo: "github.com/a/b",
+    target_ref: "refs/heads/main",
+  } as const;
   expect(await callWebhook(url, event)).toBe(true);
   expect(send).toHaveBeenCalledExactlyOnceWith(url, {
     method: "POST",

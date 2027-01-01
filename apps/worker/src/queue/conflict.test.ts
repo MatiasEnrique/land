@@ -34,7 +34,7 @@ const close = (
   }: { key?: string; reason?: ConflictReason; database?: D1Database } = {},
 ) => conflict(database, actor, { idempotency_key: key, ...pair, reason });
 
-it.each(["merge_conflict", "missing_commit", "checks_failed"] as const)(
+it.each(["merge_conflict", "missing_commit", "checks_failed", "changes_requested"] as const)(
   "closes the attempt with the reason %s and without a claim",
   async (reason) => {
     const holder = await joinTeam(await createTeam());

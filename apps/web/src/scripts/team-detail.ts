@@ -2,6 +2,7 @@ import { confirmAction } from "./confirmation";
 import { explain } from "./outcome";
 import type { Failure } from "./outcome";
 import { onSubmit, readField, whileBusy } from "./submission";
+import { openReviews } from "./team-reviews";
 import { openWebhook } from "./team-webhook";
 import {
   INVITATION_LIMIT,
@@ -39,6 +40,7 @@ export function renderTeam(team: TeamDetail, userId: string, page: TeamPage): HT
   const inviteForm = element<HTMLFormElement>("[data-invite]", root);
   const inviteInput = element<HTMLInputElement>("#invite-email", inviteForm);
   const inviteMessage = element("[data-message]", inviteForm);
+  const showReviewed = administers ? openReviews(root, team.id, showFailure) : undefined;
   let latestReading = 0;
 
   function showFailure(failure: Failure, message: HTMLElement): void {
@@ -81,6 +83,7 @@ export function renderTeam(team: TeamDetail, userId: string, page: TeamPage): HT
     element("[data-members]", root).replaceChildren(...memberRows);
     element("[data-invitations]", root).replaceChildren(...invitations.map(renderInvitation));
     element("[data-no-invitations]", root).hidden = invitations.length > 0;
+    showReviewed?.(members);
   }
 
   function renderMember(member: Member, isLastOwner: boolean, isAlone: boolean): HTMLElement {
@@ -205,7 +208,8 @@ export function renderTeam(team: TeamDetail, userId: string, page: TeamPage): HT
     section.hidden = !administers;
   }
   if (administers) {
-    void openWebhook(root, team.id, showFailure);
+    void openWebhook(root, team.id, "review", showFailure);
+    void openWebhook(root, team.id, "merge", showFailure);
   }
   return root;
 }
