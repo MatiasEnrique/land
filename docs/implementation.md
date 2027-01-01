@@ -9,11 +9,12 @@ Empezá por [el flujo de producto](../LAND.md), [el mapa del código](../ARCHITE
 | Entrega                        | Estado                                                                                                                                                                  |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0 · Probar OAuth               | A1–A4, S2 y P2 pasan. [Claude Code, Codex CLI y Antigravity](specs/auth.md) se conectaron a producción con sus clientes reales.                                         |
-| 1 · Identidad y equipo         | T1–T4 y S1 pasan contra los endpoints del Worker.                                                                                                                       |
+| 1 · Identidad y equipo         | T1–T5 y S1 pasan contra los endpoints del Worker.                                                                                                                       |
 | 2 · Primer envío a la cola     | D1, D2, Q2, M3, M4 y S3 pasan con D1 local.                                                                                                                             |
 | 3 · Reserva y corrección       | Q1 y Q3 pasan con D1 local.                                                                                                                                             |
 | 4 · Publicación y recuperación | D3, D4, Q4–Q6, M1 y M2 pasan. La [prueba del integrador](../apps/worker/test/integrator.test.ts) usa un remoto Git temporal.                                            |
-| Web · Pantallas de cuenta      | W1–W4 pasan contra el Worker local en Chromium, a 360 y 1280 píxeles. Las páginas publicadas cargan sin errores. Falta probar otros navegadores y lectores de pantalla. |
+| Web · Pantallas de cuenta      | W1–W5 pasan contra el Worker local en Chromium, a 360 y 1280 píxeles. Las páginas publicadas cargan sin errores. Falta probar otros navegadores y lectores de pantalla. |
+| Aviso y controles fallidos     | Q7, T5, S5 y W5 pasan con D1 local y Chromium.                                                                                                                          |
 | 5 · Instalación de ensayo      | S4 y [P1–P4](specs/deployment.md) pasan. El correo, el acceso, la cola y la revocación se probaron en producción.                                                       |
 
 ## Qué está decidido
@@ -30,12 +31,12 @@ Cada documento termina con casos de aceptación. Si cambia una regla, actualizá
 | Especificación                      | Pregunta que resuelve                                                    | Casos |
 | ----------------------------------- | ------------------------------------------------------------------------ | ----- |
 | [Acceso y OAuth](specs/auth.md)     | ¿Cómo se conecta y se revoca cada cliente?                               | A1–A4 |
-| [Equipos](specs/teams.md)           | ¿Quién administra miembros y preferencias?                               | T1–T4 |
+| [Equipos](specs/teams.md)           | ¿Quién administra miembros y preferencias?                               | T1–T5 |
 | [Almacenamiento](specs/database.md) | ¿Qué se guarda y cómo se evita una escritura parcial?                    | D1–D4 |
 | [MCP](specs/mcp.md)                 | ¿Qué recibe y devuelve cada una de las diez herramientas?                | M1–M4 |
-| [Cola](specs/queue.md)              | ¿Qué cambia de estado, quién puede cambiarlo y cómo se recupera un push? | Q1–Q6 |
-| [Seguridad](specs/security.md)      | ¿Qué se valida, se limita y se excluye de los registros?                 | S1–S4 |
-| [Web](specs/web.md)                 | ¿Qué ve el usuario desde la invitación hasta el consentimiento?          | W1–W4 |
+| [Cola](specs/queue.md)              | ¿Qué cambia de estado, quién puede cambiarlo y cómo se recupera un push? | Q1–Q7 |
+| [Seguridad](specs/security.md)      | ¿Qué se valida, se limita y se excluye de los registros?                 | S1–S5 |
+| [Web](specs/web.md)                 | ¿Qué ve el usuario desde la invitación hasta el consentimiento?          | W1–W5 |
 | [Despliegue](specs/deployment.md)   | ¿Cómo se instala, prueba, actualiza y recupera una instancia?            | P1–P4 |
 
 ## Parámetros
@@ -60,12 +61,12 @@ Medir duración de preparación, coste de consultas, contención y vencimientos 
 | Entrega                        | Depende de                                     | Resultado que se puede comprobar                                                                                                                                                                                                                                                                                                   |
 | ------------------------------ | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0 · Probar OAuth               | Base actual                                    | Con D1 local y versiones fijadas, iniciar sesión, elegir un equipo y acceder a `land_status` protegido. Revocar y perder acceso. Probar el registro y retorno reales de Claude Code, Codex CLI y Antigravity. Documentar compatibilidad y esquema de identidad antes de fijar la integración. A1–A3 sobre el diagnóstico, S2 y P2. |
-| 1 · Identidad y equipo         | 0                                              | Completar sesión, invitaciones, administración, revocación y política. Entregar el actor por conexión y las condiciones SQL de acceso vigentes. T1–T4, A1–A3, S1 y S2.                                                                                                                                                             |
+| 1 · Identidad y equipo         | 0                                              | Completar sesión, invitaciones, administración, revocación y política. Entregar el actor por conexión y las condiciones SQL de acceso vigentes. T1–T5, A1–A3, S1 y S2.                                                                                                                                                             |
 | 2 · Primer envío a la cola     | 1                                              | Migraciones de cola y recibos. Conectar `submit`, `list`, `status` y `cancel`. Probar aislamiento, deduplicación, paginación, reenvíos y casos de entrada. D1, D2 para envíos, Q2, M3 para lecturas, M4 y S3.                                                                                                                      |
 | 3 · Reserva y corrección       | 2                                              | Conectar `claim`, `renew`, `release` y `conflict`. Ensayar dos conexiones sobre un mismo intento, corrección y baja durante la operación. D2, Q1 y Q3.                                                                                                                                                                             |
 | 4 · Publicación y recuperación | 3                                              | Conectar `begin_publish` y `finish_publish`. Ejecutar carreras con D1 local y un remoto de prueba. Simular un reinicio tras el push. D3, D4, Q4–Q6 y M1–M4 sobre todas las herramientas.                                                                                                                                           |
-| Web · Pantallas de cuenta      | 0 para armar las pantallas, 1 para conectarlas | Integrar sesión, equipo, invitación, consentimiento y conexiones. W1–W4, T1–T4 y S3.                                                                                                                                                                                                                                               |
-| 5 · Instalación de ensayo      | 4 y Web                                        | Ejercitar los tres clientes con la cola completa, verificar límites y revocación, ensayar actualización y recuperación. A4, S1–S4 y P1–P4. Registrar versiones y resultados.                                                                                                                                                       |
+| Web · Pantallas de cuenta      | 0 para armar las pantallas, 1 para conectarlas | Integrar sesión, equipo, invitación, consentimiento y conexiones. W1–W5, T1–T5 y S3.                                                                                                                                                                                                                                               |
+| 5 · Instalación de ensayo      | 4 y Web                                        | Ejercitar los tres clientes con la cola completa, verificar límites y revocación, ensayar actualización y recuperación. A4, S1–S5 y P1–P4. Registrar versiones y resultados.                                                                                                                                                       |
 
 Land usa el registro dinámico de Better Auth. Los [resultados por cliente](specs/auth.md) indican qué se verificó. Si alguno exige otro flujo, conservar el requisito de los tres y documentar el ajuste de registro. Las pruebas automatizadas del SDK no sustituyen esa verificación.
 
@@ -75,7 +76,7 @@ Land usa el registro dinámico de Better Auth. Los [resultados por cliente](spec
 - **Persistencia.** Tras fijar el esquema del proveedor en 0, otra persona puede preparar las migraciones de la cola y las pruebas de D1 en paralelo con 1. Coordinar el orden de migraciones y un único editor de `db/schema.ts` por entrega.
 - **Operaciones.** Con el esquema y los recibos fijados, separar lecturas, envíos y reservas por archivo y prueba. Acordar la condición de reserva antes de dividir renovación y publicación. Usar la misma representación de errores del [contrato MCP](specs/mcp.md).
 - **Composición.** Asignar por entrega una sola persona a `index.ts`, `mcp.ts`, dependencias y configuración compartida. Registrar únicamente operaciones completas y probadas. Coordinar las pruebas transversales en `apps/worker/test/`.
-- **Web.** Puede avanzar en paralelo con datos ficticios a partir de los contratos de equipos y conexiones. Completar con la API real antes de cerrar los casos W1–W4.
+- **Web.** Puede avanzar en paralelo con datos ficticios a partir de los contratos de equipos y conexiones. Completar con la API real antes de cerrar los casos W1–W5.
 
 ## Cuándo está lista una entrega
 

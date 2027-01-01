@@ -58,6 +58,10 @@ apps/
         publication.ts       Forma pública de una publicación
         result.ts            Resultados y códigos de error
         purge.ts             Limpieza del historial
+      webhook/
+        address.ts           Direcciones que Land acepta llamar
+        call.ts              La llamada al integrador
+        settings.ts          La dirección de cada equipo
     migrations/              Migraciones SQL versionadas
     test/                    Pruebas de extremo a extremo y entre equipos
 docs/implementation.md       Entregas y criterios de aceptación
@@ -85,6 +89,8 @@ Organizamos la cola por caso de uso, siguiendo [Vertical Slice Architecture](htt
 
 Las operaciones no se llaman entre sí para ejecutar partes de otra transición. Compartir la condición de reserva vigente en `claim-conditions.ts`, el acceso autorizado en `auth/access.ts` y la escritura del recibo en `db/receipts.ts`. Así, renovar y publicar usan el mismo criterio de vencimiento sin duplicar la máquina de estados en TypeScript.
 
+Una operación tampoco avisa al integrador. `mcp.ts` informa que `submit` creó un intento e `index.ts` hace la llamada sin demorar la respuesta.
+
 Preferimos funciones pequeñas, imports directos y nombres del producto. Evitar `utils.ts`, `common.ts`, archivos de reexportación, repositorios genéricos y contenedores de inyección. Extraer una pieza cuando tenga un significado propio y baste un nombre preciso para encontrarla.
 
 ## Límites entre módulos
@@ -95,6 +101,7 @@ Preferimos funciones pequeñas, imports directos y nombres del producto. Evitar 
 | `mcp.ts`     | SDK MCP, operaciones y funciones inyectadas              | SQL, bindings y SDK de identidad                               |
 | `auth/`      | Identidad, correo y acceso a datos                       | Operaciones de cola y protocolo MCP                            |
 | `queue/`     | Actor de Land, condiciones de acceso, Kysely y `db/`     | HTTP, SDK MCP, proveedor de identidad y bindings               |
+| `webhook/`   | Condiciones de acceso, HTTP, Kysely y `db/`              | Cola, MCP y proveedor de identidad                             |
 | `db/`        | Motor D1, consultas preparadas, tipos de tablas          | Decisiones de autenticación y transiciones de la cola          |
 | Web y modelo | Sus dependencias de ejecución respectivas                | Imports de las otras aplicaciones o de sus fuentes internas    |
 

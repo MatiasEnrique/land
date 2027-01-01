@@ -2,7 +2,7 @@
 
 [Plan de implementación](../implementation.md) · [Autorización](auth.md) · [Transiciones](queue.md)
 
-Un endpoint `/mcp` mediante Streamable HTTP. Las diez herramientas se registran explícitamente en `apps/worker/src/mcp.ts`. El cliente descubre sus esquemas de entrada y salida mediante `tools/list`. El SDK se ocupa del transporte. Cada `POST` recibe una sola respuesta JSON y `GET` devuelve `405`, porque Land no envía mensajes por iniciativa propia. Todas las llamadas a la cola llevan la autorización de [una conexión y un equipo](auth.md). `land_status` es el diagnóstico preexistente, fuera de las diez operaciones.
+Un endpoint `/mcp` mediante Streamable HTTP. Las diez herramientas se registran explícitamente en `apps/worker/src/mcp.ts`. El cliente descubre sus esquemas de entrada y salida mediante `tools/list`. El SDK se ocupa del transporte. Cada `POST` recibe una sola respuesta JSON y `GET` devuelve `405`, porque por MCP Land no envía mensajes por iniciativa propia. El [aviso al integrador](queue.md) va por fuera del protocolo. Todas las llamadas a la cola llevan la autorización de [una conexión y un equipo](auth.md). `land_status` es el diagnóstico preexistente, fuera de las diez operaciones.
 
 Todas las sesiones de un agente reciben las instrucciones del servidor, use o no la cola. Por eso solo dicen cuándo usar Land y el orden de los pasos de cada rol. El detalle de un paso va en la descripción de su herramienta. Lo propio de un repositorio, como sus controles, va en las instrucciones de ese repositorio.
 
@@ -20,12 +20,12 @@ La reserva inicial dura 300 segundos. Los lotes aceptan entre 1 y 100 pares dist
 
 ## Tipos compartidos
 
-| Tipo          | Campos                                                                                                                                                                                                                                                                                |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Attempt`     | `implementation_id`, `attempt_id`, `author_id`, `repo`, `source_ref`, `source_sha`, `target_ref`, `state`, `first_queued_at`, `queued_at`, `retry_of: ID \| null`, `reason: merge_conflict \| missing_commit \| null`, `expires_at: Time \| null`, `publication: Publication \| null` |
-| `Publication` | `publication_id`, `base_sha`, `candidate_sha`, `attempt_ids: ID[]` en orden del candidato, `outcome: pending \| accepted \| rejected`, `started_at`. El repositorio y destino se toman del intento.                                                                                   |
-| `Lease`       | `attempt_id`, `claim_id`, `expires_at`, `policy`                                                                                                                                                                                                                                      |
-| `Page`        | `items: Attempt[]`, `next_cursor: string \| null`                                                                                                                                                                                                                                     |
+| Tipo          | Campos                                                                                                                                                                                                                                                                                                 |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Attempt`     | `implementation_id`, `attempt_id`, `author_id`, `repo`, `source_ref`, `source_sha`, `target_ref`, `state`, `first_queued_at`, `queued_at`, `retry_of: ID \| null`, `reason: merge_conflict \| missing_commit \| checks_failed \| null`, `expires_at: Time \| null`, `publication: Publication \| null` |
+| `Publication` | `publication_id`, `base_sha`, `candidate_sha`, `attempt_ids: ID[]` en orden del candidato, `outcome: pending \| accepted \| rejected`, `started_at`. El repositorio y destino se toman del intento.                                                                                                    |
+| `Lease`       | `attempt_id`, `claim_id`, `expires_at`, `policy`                                                                                                                                                                                                                                                       |
+| `Page`        | `items: Attempt[]`, `next_cursor: string \| null`                                                                                                                                                                                                                                                      |
 
 En `Attempt`, devolver `reason` solo para un conflicto, `expires_at` para una reserva vigente y `publication` para `publishing` o `integrated`. En los demás casos estos campos valen `null`. `retry_of` vale `null` en el primer intento. Una publicación rechazada se conserva en D1 para detectar confirmaciones tardías. Las consultas no exponen identificadores de reserva, claves de solicitud, tokens ni correos.
 
@@ -50,7 +50,7 @@ Todas pueden devolver `forbidden` y `temporarily_unavailable`, y las escrituras 
 
 `submit` devuelve `created:true` y `queued` al crear. Con otra clave para el mismo equipo, repo, destino y SHA activo o integrado, devuelve `created:false`, ambos IDs y el estado efectivo existente. La misma clave recupera el resultado original. Con `retry_of` validar primero el linaje. Una corrección incompatible o que intenta apropiarse de la versión de otra implementación devuelve `invalid_retry`.
 
-`retry_of` identifica el intento devuelto. `reason` admite `merge_conflict` o `missing_commit`. `evidence` vale `push_accepted`, `ancestor`, `push_rejected` o `base_advanced` según la [tabla de recuperación](queue.md). Nunca se envían pruebas en texto libre. El integrador elige la publicación consultando `list(state=publishing)`. Puede agrupar las filas por `publication_id` aunque aparezcan en páginas distintas.
+`retry_of` identifica el intento devuelto. `reason` admite `merge_conflict`, `missing_commit` o `checks_failed`, según [lo que pueda demostrar el integrador](queue.md). `evidence` vale `push_accepted`, `ancestor`, `push_rejected` o `base_advanced` según la [tabla de recuperación](queue.md). Nunca se envían pruebas en texto libre. El integrador elige la publicación consultando `list(state=publishing)`. Puede agrupar las filas por `publication_id` aunque aparezcan en páginas distintas.
 
 ### Lecturas
 

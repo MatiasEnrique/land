@@ -2,6 +2,7 @@ import { confirmAction } from "./confirmation";
 import { explain } from "./outcome";
 import type { Failure } from "./outcome";
 import { onSubmit, readField, whileBusy } from "./submission";
+import { openWebhook } from "./team-webhook";
 import {
   INVITATION_LIMIT,
   inviteMember,
@@ -200,6 +201,11 @@ export function renderTeam(team: TeamDetail, userId: string, page: TeamPage): HT
 
   renderPeople(team);
   renderPolicy();
-  element("[data-administration]", root).hidden = !administers;
+  for (const section of root.querySelectorAll<HTMLElement>("[data-administration]")) {
+    section.hidden = !administers;
+  }
+  if (administers) {
+    void openWebhook(root, team.id, showFailure);
+  }
   return root;
 }

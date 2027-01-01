@@ -141,9 +141,25 @@ async function createProject() {
   };
 }
 
+/** The checks of this repository fail while it has a file with this name. */
+async function passesChecks(folder: string, commit: string) {
+  return !(await tryGit({ folder, args: ["cat-file", "-e", `${commit}:roto.txt`] })).ok;
+}
+
+/** Whether the target passes the checks and stops passing them with this version alone. */
+async function breaksChecks(folder: string, baseSha: string, sourceSha: string) {
+  const candidateSha = await git(folder, ["rev-parse", "HEAD"]);
+  await git(folder, ["switch", "--detach", baseSha]);
+  await git(folder, ["merge", "--squash", sourceSha]);
+  await git(folder, ["commit", "-m", "sola"]);
+  const isBroken = (await passesChecks(folder, baseSha)) && !(await passesChecks(folder, "HEAD"));
+  await git(folder, ["switch", "--detach", candidateSha]);
+  return isBroken;
+}
+
 /**
  * Claim and build one candidate, in the order of the list unless the integrator chooses another.
- * Return to the author what conflicts.
+ * Return to the author what conflicts or breaks the checks.
  */
 async function prepare(integrator: Connection, folder: string, attemptIds?: Array<string>) {
   await git(folder, ["fetch", "origin"]);
@@ -162,7 +178,14 @@ async function prepare(integrator: Connection, folder: string, attemptIds?: Arra
       await integrator.write("conflict", { ...item, reason: "missing_commit" });
     } else if ((await tryGit({ folder, args: ["merge", "--squash", sourceSha] })).ok) {
       await git(folder, ["commit", "-m", `integra ${attemptId}`]);
-      items.push(item);
+      if (await passesChecks(folder, "HEAD")) {
+        items.push(item);
+        continue;
+      }
+      await git(folder, ["reset", "--hard", "HEAD~1"]);
+      await ((await breaksChecks(folder, baseSha, sourceSha))
+        ? integrator.write("conflict", { ...item, reason: "checks_failed" })
+        : integrator.write("release", item));
     } else {
       await git(folder, ["reset", "--hard"]);
       await integrator.write("conflict", { ...item, reason: "merge_conflict" });
@@ -261,6 +284,40 @@ describe("the integrator of a team with a real Git remote", { timeout: 60_000 },
       .array(z.object({ attempt_id: z.string(), reason: z.string().nullable() }))
       .parse((await project.author.call("list", { state: "conflict" }))["items"]);
     expect(returned).toEqual({ attempt_id: missing, reason: "missing_commit" });
+  });
+
+  it("returns the change that breaks the checks and takes its correction first", async () => {
+    const project = await createProject();
+    const integrator = await project.connectMember();
+    const folder = await project.clone("integrator");
+    const broken = await project.submit("a", { "a.txt": "a\n", "roto.txt": "a\n" });
+    const good = await project.submit("b", { "b.txt": "b\n" });
+    const candidate = await prepare(integrator, folder);
+    expect(candidate.items.map((item) => item.attempt_id)).toEqual([good]);
+    const [returned] = z
+      .array(z.object({ attempt_id: z.string(), reason: z.string().nullable() }))
+      .parse((await project.author.call("list", { state: "conflict" }))["items"]);
+    expect(returned).toEqual({ attempt_id: broken, reason: "checks_failed" });
+
+    const corrected = await project.submit("a", { "a.txt": "a\n" }, { retry_of: broken });
+    expect((await integrator.list()).map((attempt) => attempt.attempt_id)).toEqual([corrected]);
+    await integrator.write("begin_publish", candidate);
+    expect((await push(folder, candidate.candidate_sha)).ok).toBe(true);
+    expect(await project.log()).toEqual([`integra ${good}`, "base"]);
+  });
+
+  it("keeps the change in the queue when the target was already broken", async () => {
+    const project = await createProject();
+    const integrator = await project.connectMember();
+    const other = await project.clone("other");
+    await git(other, ["add", "."], { "roto.txt": "a\n" });
+    await git(other, ["commit", "-m", "rompe main"]);
+    expect((await push(other, await git(other, ["rev-parse", "HEAD"]))).ok).toBe(true);
+    const good = await project.submit("a", { "a.txt": "a\n" });
+
+    const candidate = await prepare(integrator, await project.clone("integrator"));
+    expect(candidate.items).toEqual([]);
+    expect((await integrator.list()).map((attempt) => attempt.attempt_id)).toEqual([good]);
   });
 
   it("recovers an accepted push from another connection without pushing again", async () => {

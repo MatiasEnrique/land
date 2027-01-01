@@ -8,7 +8,7 @@ Un despliegue de Land reúne Astro estático, el Worker y una base D1. Todos los
 
 [Wrangler](../../apps/worker/wrangler.jsonc) usa `land-local` y D1 local por defecto. El entorno `production` publica el Worker `land` en [land.ciber.ar](https://land.ciber.ar) y conecta `DB` a la D1 llamada `land` de esa cuenta. El [dominio personalizado](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) gestiona DNS y TLS. Las URLs de `workers.dev` y de versiones están desactivadas.
 
-Esta versión está publicada desde el 31 de diciembre de 2026, con las migraciones `0001` y `0002` aplicadas. Un cambio de esquema necesita una migración nueva. El correo sale de `noreply.ciber.ar`, con SPF, DKIM y DMARC. La política de DMARC es `p=none`, que solo observa.
+Land está publicado desde el 31 de diciembre de 2026, con las migraciones `0001` a `0004` aplicadas. Un cambio de esquema necesita una migración nueva. El correo sale de `noreply.ciber.ar`, con SPF, DKIM y DMARC. La política de DMARC es `p=none`, que solo observa.
 
 Para otra instalación, cambiar el nombre del Worker, el dominio, `LAND_ORIGIN` y el nombre de D1 en `env.production` antes de publicar. Comprobar la cuenta con `pnpm --filter @land/worker exec wrangler whoami`. Crear la base una sola vez con `pnpm --filter @land/worker exec wrangler d1 create <nombre> --no-update-config`. Wrangler resuelve el binding por nombre dentro de la cuenta.
 
@@ -91,19 +91,20 @@ Usar [.dev.vars y secretos de Workers](https://developers.cloudflare.com/workers
 
 Land escribe una línea JSON por petición, con `operation`, `result`, `duration_ms` y `requestId`. Todas las líneas de una petición comparten `requestId`. Verlas con `pnpm --filter @land/worker exec wrangler tail --env production`. La causa de un `503` está en otra línea de la misma petición:
 
-| `operation`                       | `result`          | Qué revisar                                                                                        |
-| --------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------- |
-| `configuration`                   | `incomplete`      | Falta `RESEND_API_KEY` o `MAIL_FROM`, o `BETTER_AUTH_SECRET` tiene menos de 32 caracteres.         |
-| `mail`                            | `failed`          | Resend rechazó el envío o no respondió en 10 segundos. Mirar su panel.                             |
-| `worker`, `identity`              | `database_failed` | Error de D1. Revisar el estado de Cloudflare, las migraciones y los límites del plan.              |
-| `worker`, `identity`              | `failed`          | Otro error. Después de cambiar el secreto, comprobar que se borraron las claves.                   |
-| `purge_identity`, `purge_history` | `database_failed` | La limpieza diaria no terminó. Cloudflare marca la ejecución como fallida y se repite al otro día. |
+| `operation`                       | `result`          | Qué revisar                                                                                                            |
+| --------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `configuration`                   | `incomplete`      | Falta `RESEND_API_KEY` o `MAIL_FROM`, o `BETTER_AUTH_SECRET` tiene menos de 32 caracteres.                             |
+| `mail`                            | `failed`          | Resend rechazó el envío o no respondió en 10 segundos. Mirar su panel.                                                 |
+| `worker`, `identity`              | `database_failed` | Error de D1. Revisar el estado de Cloudflare, las migraciones y los límites del plan.                                  |
+| `worker`, `identity`              | `failed`          | Otro error. Después de cambiar el secreto, comprobar que se borraron las claves.                                       |
+| `webhook`                         | `failed`          | La dirección de un equipo no aceptó el aviso. No afecta a la cola. `rate_limited` indica que superó los 30 por minuto. |
+| `purge_identity`, `purge_history` | `database_failed` | La limpieza diaria no terminó. Cloudflare marca la ejecución como fallida y se repite al otro día.                     |
 
 Los mensajes de las excepciones nunca se registran, porque pueden contener datos privados.
 
 ## Incidentes
 
-Ante una regresión, [volver a la versión compatible del Worker](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) y conservar D1. Una reversión del Worker no deshace pushes. Una versión que conoce la cola puede resolver las publicaciones pendientes. El Worker anterior a la cola las conserva y no puede resolverlas: antes de volver a esa versión, detener los integradores, y al regresar, empezar por la [recuperación](queue.md) de cada equipo. Ante pérdida de datos, suspender escrituras e integradores antes de [recuperar D1](https://developers.cloudflare.com/d1/reference/time-travel/). Revisar las bajas y autorizaciones posteriores al punto recuperado. Cada equipo contrasta sus candidatos con Git y evita repetir pushes que ya entraron. Reanudar tras reconciliar la cola y los accesos. Una máquina de integración apagada se recupera con el [procedimiento del equipo](queue.md), sin restaurar la base.
+Ante una regresión, [volver a la versión compatible del Worker](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) y conservar D1. Una reversión del Worker no deshace pushes. Una versión que conoce la cola puede resolver las publicaciones pendientes. El Worker anterior a la cola las conserva y no puede resolverlas: antes de volver a esa versión, detener los integradores, y al regresar, empezar por la [recuperación](queue.md) de cada equipo. El Worker anterior a la migración `0003` responde `temporarily_unavailable` al leer un intento devuelto con `checks_failed`. La reserva y la publicación de los demás siguen funcionando. Ante pérdida de datos, suspender escrituras e integradores antes de [recuperar D1](https://developers.cloudflare.com/d1/reference/time-travel/). Revisar las bajas y autorizaciones posteriores al punto recuperado. Cada equipo contrasta sus candidatos con Git y evita repetir pushes que ya entraron. Reanudar tras reconciliar la cola y los accesos. Una máquina de integración apagada se recupera con el [procedimiento del equipo](queue.md), sin restaurar la base.
 
 ## Resultados
 

@@ -6,7 +6,7 @@ export type AttemptState =
   | "cancelled"
   | "publishing"
   | "integrated";
-export type ConflictReason = "merge_conflict" | "missing_commit";
+export type ConflictReason = "merge_conflict" | "missing_commit" | "checks_failed";
 export type PublicationOutcome = "pending" | "accepted" | "rejected";
 export type Evidence = "push_accepted" | "ancestor" | "push_rejected" | "base_advanced";
 
@@ -114,6 +114,11 @@ interface ReceiptTable {
   expires_at: number;
 }
 
+interface WebhookTable {
+  team_id: string;
+  url: string;
+}
+
 export interface Database {
   organization: OrganizationTable;
   member: MemberTable;
@@ -125,4 +130,5 @@ export interface Database {
   attempt: AttemptTable;
   publication: PublicationTable;
   receipt: ReceiptTable;
+  webhook: WebhookTable;
 }

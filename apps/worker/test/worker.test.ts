@@ -1,4 +1,4 @@
-import { createScheduledController } from "cloudflare:test";
+import { createExecutionContext, createScheduledController } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -25,7 +25,8 @@ function fetchWith(
   path: string,
   init: RequestInit<IncomingRequestCfProperties> = {},
 ) {
-  return worker.fetch(new Request(new URL(path, ORIGIN), init), { ...env, ...bindings });
+  const request = new Request(new URL(path, ORIGIN), init);
+  return worker.fetch(request, { ...env, ...bindings }, createExecutionContext());
 }
 
 function purgeWith(bindings: object = {}) {

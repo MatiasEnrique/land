@@ -10,6 +10,7 @@ const publicCodes = [
   "invalid_input",
   "rate_limited",
   "authorization_expired",
+  "webhook_failed",
 ] as const;
 
 type FailureCode = (typeof publicCodes)[number] | "offline" | "unexpected";
@@ -108,6 +109,8 @@ export function explain({ code, retryAfter }: Failure, limit = "Llegaste a un l�
       return `Hubo demasiados intentos. ${waitingTime(retryAfter)}`;
     case "authorization_expired":
       return "La solicitud venció. Volvé a iniciar la conexión desde tu cliente.";
+    case "webhook_failed":
+      return "Esa dirección no aceptó la llamada de prueba, así que no la guardamos. Revisala y probá de nuevo.";
     case "offline":
       return "No pudimos comunicarnos con Land. Revisá tu conexión y probá de nuevo.";
     default:

@@ -12,12 +12,18 @@ import { checkDatabase } from "./db/client";
 import { consume } from "./db/rate-limit";
 import { errorResponse, protect, readBody, withBody } from "./http";
 import { createMcp } from "./mcp";
+import type { QueuedChange } from "./mcp";
 import { purgeHistory } from "./queue/purge";
+import { callWebhook } from "./webhook/call";
+import { findWebhook, readWebhook, removeWebhook, saveWebhook } from "./webhook/settings";
 
 const MCP_REQUESTS = { name: "mcp", limit: 300, window: 60 };
 const AUTHORIZATIONS = { name: "authorization", limit: 10, window: 60 };
+const WEBHOOK_CHANGES = { name: "webhook-change", limit: 10, window: 60 };
+const WEBHOOK_CALLS = { name: "webhook-call", limit: 30, window: 60 };
 const PURGE_ROWS = 500;
 const PURGE_ROUNDS = 40;
+const WEBHOOK_PATH = /^\/api\/teams\/([A-Za-z0-9_-]{1,64})\/webhook$/;
 
 interface Context {
   request: Request;
@@ -27,6 +33,8 @@ interface Context {
   secret: string;
   identity: Identity;
   requestId: string;
+  /** Keep the Worker alive for work that the answer does not need. */
+  waitUntil: (work: Promise<unknown>) => void;
 }
 
 interface Route {
@@ -112,10 +120,41 @@ const routes: Array<Route> = [
           : errorResponse("not_found"),
       ),
   },
+  {
+    method: "GET",
+    path: WEBHOOK_PATH,
+    operation: "read_webhook",
+    respond: (context, teamId) =>
+      withUser(context, ({ userId }) => readWebhook(context.database, { userId, teamId })),
+  },
+  {
+    method: "PUT",
+    path: WEBHOOK_PATH,
+    operation: "save_webhook",
+    respond: (context, teamId) =>
+      withUser(context, async ({ userId }) => {
+        const { database, secret, origin } = context;
+        const wait = await consume(database, secret, WEBHOOK_CHANGES, userId);
+        if (wait !== null) {
+          return errorResponse("rate_limited", { "Retry-After": String(wait) });
+        }
+        const body = await readBody(context.request);
+        return body === null
+          ? errorResponse("too_large")
+          : saveWebhook(database, { userId, teamId }, { body, origin });
+      }),
+  },
+  {
+    method: "DELETE",
+    path: WEBHOOK_PATH,
+    operation: "remove_webhook",
+    respond: (context, teamId) =>
+      withUser(context, ({ userId }) => removeWebhook(context.database, { userId, teamId })),
+  },
 ];
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, execution) {
     const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") {
       return protect(Response.json({ status: "ok" }));
@@ -125,7 +164,11 @@ export default {
     const { operation, respond } = findRoute(request, url);
     let response: Response;
     try {
-      response = await guard(request, url, env, requestId, respond);
+      response = await guard(
+        { request, url, requestId, waitUntil: (work) => execution.waitUntil(work) },
+        env,
+        respond,
+      );
     } catch (error) {
       log({ operation: "worker", result: describeFailure(error), requestId });
       response = errorResponse("temporarily_unavailable");
@@ -213,12 +256,11 @@ function findRoute(
 
 /** Reject foreign hosts and origins, and stay closed while the configuration is incomplete. */
 async function guard(
-  request: Request,
-  url: URL,
+  call: Pick<Context, "request" | "url" | "requestId" | "waitUntil">,
   env: Env,
-  requestId: string,
   respond: (context: Context) => Promise<Response>,
 ) {
+  const { request, url, requestId } = call;
   const origin = env.LAND_ORIGIN;
   const sender = request.headers.get("Origin");
   if (url.origin !== origin || (sender !== null && sender !== origin)) {
@@ -244,7 +286,7 @@ async function guard(
     },
     onError: (error) => log({ operation: "identity", result: describeFailure(error), requestId }),
   });
-  return respond({ request, url, database: env.DB, origin, secret, identity, requestId });
+  return respond({ ...call, database: env.DB, origin, secret, identity });
 }
 
 function mailer({ LAND_ORIGIN, RESEND_API_KEY, MAIL_FROM }: Env) {
@@ -270,7 +312,8 @@ async function withUser(
   return user === null ? errorResponse("session_required") : respond(user);
 }
 
-function answerMcp({ request, database, secret, identity, requestId }: Context) {
+function answerMcp(context: Context) {
+  const { request, database, secret, identity, requestId } = context;
   return identity.authenticate(request, async (claims) => {
     // The counter only needs the signed grant, so both can go to D1 at the same time.
     const [actor, wait] = await Promise.all([
@@ -300,9 +343,36 @@ function answerMcp({ request, database, secret, identity, requestId }: Context) 
       checkDatabase: () => checkDatabase(database),
       onToolCall: ({ tool, outcome, durationMs, rows }) =>
         log({ operation: tool, result: outcome, duration_ms: durationMs, rows, requestId }),
+      onQueued: (change) => context.waitUntil(announce(context, actor.teamId, change)),
     });
     return mcp.fetch(withBody(request, body));
   });
+}
+
+/**
+ * Wake up the integrator of a team. The change is already in the queue, so a failure only means
+ * that the integrator finds it in its next round.
+ */
+async function announce(
+  { database, secret, requestId }: Context,
+  teamId: string,
+  change: QueuedChange,
+) {
+  let result: string;
+  try {
+    const url = await findWebhook(database, teamId);
+    if (url === null) {
+      return;
+    }
+    if ((await consume(database, secret, WEBHOOK_CALLS, teamId)) !== null) {
+      result = "rate_limited";
+    } else {
+      result = (await callWebhook(url, { event: "queued", ...change })) ? "ok" : "failed";
+    }
+  } catch (error) {
+    result = describeFailure(error);
+  }
+  log({ operation: "webhook", result, requestId });
 }
 
 /** A JSON-RPC batch would run up to 100 calls and count as one request. MCP no longer has them. */

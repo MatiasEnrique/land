@@ -149,6 +149,51 @@ const policies = ["squash", "preserve"] as const;
           </div>
         </div>
       </section>
+
+      <section class="subject" aria-labelledby="webhook-title" data-administration data-webhook>
+        <div>
+          <h2 id="webhook-title">Aviso al integrador</h2>
+          <p>
+            Cuando alguien encola un cambio, Land llama a esta dirección para que el integrador
+            empiece. Solo envía el repositorio y la rama de destino.
+          </p>
+        </div>
+        <div>
+          <form novalidate>
+            <fieldset>
+              <p class="current" data-webhook-current hidden>
+                <span>
+                  Land avisa a <strong data-host></strong>.
+                </span>
+                <button class="quiet danger" type="button" data-remove-webhook>
+                  Quitar
+                </button>
+              </p>
+              <label for="webhook-url">Dirección del webhook</label>
+              <div class="inline">
+                <input
+                  id="webhook-url"
+                  name="url"
+                  type="url"
+                  autocomplete="off"
+                  required
+                  maxlength="2048"
+                  placeholder="https://"
+                  aria-describedby="webhook-hint webhook-message"
+                />
+                <button type="submit" disabled>
+                  Guardar
+                </button>
+              </div>
+            </fieldset>
+            <p id="webhook-hint" class="hint">
+              Tratala como una contraseña: quien la conozca puede despertar al integrador. Por eso
+              acá solo mostramos el sitio.
+            </p>
+            <p id="webhook-message" class="message" data-message aria-live="polite"></p>
+          </form>
+        </div>
+      </section>
     </div>
   </template>
 
@@ -251,6 +296,25 @@ const policies = ["squash", "preserve"] as const;
   .who {
     margin: 1rem 0 0;
     font-size: 0.95rem;
+  }
+  .hint {
+    margin: 0.75rem 0 0;
+    font-size: 0.95rem;
+  }
+  .current {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    max-width: 34rem;
+    color: var(--ink);
+  }
+  .current span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .current button {
+    flex: none;
   }
   .another {
     margin: 1rem 0 0 -0.75rem;

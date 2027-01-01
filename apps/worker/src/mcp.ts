@@ -26,6 +26,13 @@ export interface McpOptions {
   cursorSecret: string;
   checkDatabase: () => Promise<void>;
   onToolCall?: (event: ToolCallEvent) => void;
+  /** A new attempt is in the queue. It runs before the answer, so it must not wait. */
+  onQueued?: (change: QueuedChange) => void;
+}
+
+export interface QueuedChange {
+  repo: string;
+  target_ref: string;
 }
 
 /** What Land may log about a call. It never carries arguments, results or exceptions. */
@@ -52,7 +59,7 @@ const attemptState = z.enum([
   "publishing",
   "integrated",
 ]);
-const conflictReason = z.enum(["merge_conflict", "missing_commit"]);
+const conflictReason = z.enum(["merge_conflict", "missing_commit", "checks_failed"]);
 
 const idempotencyKey = uuid.describe(
   "New UUID v4 for each thing you want to do. Save it before calling. To resend a request, repeat this key with exactly the same arguments.",
@@ -104,7 +111,7 @@ const statusInput = z.strictObject({
 const attemptInput = z.strictObject({ idempotency_key: idempotencyKey, attempt_id: attemptId });
 const conflictInput = claimedInput.extend({
   reason: conflictReason.describe(
-    "merge_conflict if Git cannot apply it on the target. missing_commit if source_sha is not in the remote.",
+    "merge_conflict if Git cannot apply it on the target. missing_commit if source_sha is not in the remote. checks_failed if it applies but makes the checks of the repository fail.",
   ),
 });
 const beginPublishInput = z.strictObject({
@@ -258,6 +265,7 @@ export function createMcp({
   cursorSecret,
   checkDatabase,
   onToolCall,
+  onQueued,
 }: McpOptions) {
   /** Run an operation and send its result as structured content and as the same JSON in text. */
   function answer<Input, Data extends object>(
@@ -320,7 +328,17 @@ To correct an attempt in conflict, push the correction and submit its SHA with r
         outputSchema: submitOutput,
         annotations: reversible,
       },
-      answer("submit", submitOutput, (input) => submit(database, actor, input)),
+      answer("submit", submitOutput, async (input) => {
+        const result = await submit(database, actor, input);
+        if (result.ok && result.data.created) {
+          try {
+            onQueued?.({ repo: input.repo, target_ref: input.target_ref });
+          } catch {
+            // The change is in the queue even if nobody hears about it.
+          }
+        }
+        return result;
+      }),
     );
     server.registerTool(
       "list",
@@ -343,7 +361,7 @@ Pages show the current state, so begin each round without a cursor. Do the same 
         title: "Check an implementation",
         description: `Get every attempt of one implementation, newest first. Use it to follow a change after submit, and to see the current state before you act on an error or a repeated result.
 
-In conflict, reason says what to correct. merge_conflict: update your branch on top of the target. missing_commit: push the commit again. Then call submit with retry_of set to that attempt_id. integrated means the change is in the target.`,
+In conflict, reason says what to correct. merge_conflict: update your branch on top of the target. missing_commit: push the commit again. checks_failed: run the checks of the repository on top of the target and fix what fails. Then call submit with retry_of set to that attempt_id. integrated means the change is in the target.`,
         inputSchema: statusInput,
         outputSchema: statusOutput,
         annotations: readOnly,
@@ -371,7 +389,7 @@ invalid_state means that it is already publishing or closed. Check it with statu
 
 The claim lasts 5 minutes. Keep claim_id: renew, release, conflict and begin_publish need it. Call renew every 2 minutes while you work, and build the candidate with the returned policy.
 
-Fetch the exact source_sha from a remote already configured on your machine. Never clone repo as a URL. If the commit is missing or does not merge, call conflict. Do not run its code where the credentials that push are available.
+Fetch the exact source_sha from a remote already configured on your machine. Never clone repo as a URL. If the commit is missing, does not merge or is proven to break the checks, call conflict. Do not run its code where the credentials that push are available.
 
 unavailable means that another connection holds it or that it left the queue. Choose another one.`,
         inputSchema: attemptInput,
@@ -412,7 +430,7 @@ On claim_lost there is nothing left to release.`,
         title: "Return to the author",
         description: `Return an attempt you claimed to its author because it cannot be integrated as it is. It is final for this attempt and ends your claim. The author submits a correction, which goes to the front of the queue. Continue with the other attempts.
 
-Do not use it for a failure of your own machine or network. Use release for that.`,
+Report checks_failed only after you build this attempt alone on the current tip of the target and it fails there because of its own change, while the target passes without it. If it does not fail every time, if it only fails next to other attempts, or if the cause is your machine, your network or the target, use release.`,
         inputSchema: conflictInput,
         outputSchema: conflictOutput,
         annotations: final,

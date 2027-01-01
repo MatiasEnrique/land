@@ -18,6 +18,7 @@ Usar los métodos de organización del cliente de Better Auth detrás de la web.
 | Revocar invitación | `team_id` e ID de invitación           | Administración. Invalidar el enlace pendiente. Si la persona ya respondió, `invitation_unavailable`.                                                |
 | Retirar miembro    | `team_id, membership_id`               | Administración. Impedir quitar al último propietario. Invalidar acceso en la misma operación lógica. Si ya no está en el equipo, `not_found`.       |
 | Cambiar política   | `team_id, policy`                      | Administración. Solo `squash` o `preserve`. Mostrar el resultado persistido.                                                                        |
+| Cambiar el aviso   | `team_id, url`                         | Administración. Una [dirección por equipo](#aviso-al-integrador). Mostrar solo su sitio.                                                            |
 
 La administración del equipo es independiente del uso del MCP. Un miembro ordinario puede ejecutar cualquiera de las diez herramientas respetando la identidad del autor y la reserva correspondiente. El equipo despliega y reinicia sus propios integradores. Ninguna pantalla designa a un integrador ni solicita acceso a GitHub.
 
@@ -34,9 +35,24 @@ La administración del equipo es independiente del uso del MCP. Un miembro ordin
 - Quitar de los nombres de equipo los caracteres de control y de dirección de escritura, que pueden disfrazar el texto de al lado.
 - Un ID de miembro o de invitación de otro equipo recibe la misma respuesta que uno inexistente.
 
+## Aviso al integrador
+
+La administración puede cargar la dirección que Land llama [cuando entra un cambio](queue.md). Cambia una configuración del equipo y por eso no está en el MCP. El Worker expone `/api/teams/{id}/webhook`:
+
+| Método   | Entrada | Resultado                                                                              |
+| -------- | ------- | -------------------------------------------------------------------------------------- |
+| `GET`    |         | `{host}`, con `null` si no hay dirección.                                              |
+| `PUT`    | `{url}` | Llama a la dirección con `{"event":"test"}`. Si acepta, la guarda y devuelve `{host}`. |
+| `DELETE` |         | `204`, también si ya no estaba.                                                        |
+
+- Quien no administra el equipo recibe `forbidden`, igual que ante un equipo que no existe. El permiso se comprueba antes de llamar y otra vez en la escritura, porque la llamada puede demorar.
+- Una dirección que no cumple [las reglas](security.md) devuelve `invalid_input`. Una que no responde con un `2xx` devuelve `webhook_failed`. En los dos casos se conserva la anterior.
+- La dirección es del equipo y sigue activa si se va quien la cargó. Al retirar a una persona que administraba el integrador, conviene reemplazarla.
+
 ## Aceptación
 
 - **T1.** Crear, invitar y aceptar desde otra sesión. Denegar email equivocado, email sin verificar y enlace revocado. Repetir la aceptación deja una sola membresía.
 - **T2.** Un miembro puede integrar y no puede editar preferencias ni invitar. Comprobarlo también contra el endpoint directo del proveedor. El equipo A no ve los miembros ni las invitaciones de B.
 - **T3.** Cambiar de política entre dos reservas. Verificar el valor de cada una, rechazar el lote mixto y conservar su estado.
 - **T4.** Retirar y volver a invitar a la misma persona. Las credenciales previas siguen inválidas. La cola no pierde intentos ni publicaciones.
+- **T5.** Cargar, reemplazar y quitar el aviso. Denegarlo a un miembro y a otro equipo sin llamar a nadie. Perder la administración durante la llamada de prueba no guarda nada. Ninguna respuesta contiene la dirección completa.

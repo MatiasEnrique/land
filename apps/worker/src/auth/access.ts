@@ -22,3 +22,17 @@ export function hasAccess({ userId, teamId, membershipId, grantId }: Actor) {
       and connection.revoked_at is null
   )`;
 }
+
+/**
+ * True while the user administers the team. Use it in the statement that changes a setting of
+ * the team.
+ */
+export function administersTeam(userId: string, teamId: string) {
+  return sql<SqlBool>`exists (
+    select 1
+    from member
+    where member.organization_id = ${teamId}
+      and member.user_id = ${userId}
+      and member.role in ('owner', 'admin')
+  )`;
+}

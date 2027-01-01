@@ -15,8 +15,8 @@ Land es un MCP open source para que varios autores compartan una cola de integra
 ### Flujo de trabajo
 
 1. El autor termina la implementación, completa los controles del equipo y deja el commit disponible en el remoto. Encola una versión exacta y conserva la responsabilidad hasta que se integra.
-2. El integrador consulta los pendientes del equipo, opcionalmente filtrados por repositorio y rama destino. Elige qué reservar. Land admite varios integradores y una sola reserva vigente por intento.
-3. El integrador aplica el cambio localmente. Si Git encuentra un conflicto, lo devuelve al autor. Cuando el autor vuelve con la corrección, el integrador le da el próximo lugar libre sin interrumpir trabajos en curso.
+2. El integrador consulta los pendientes del equipo, opcionalmente filtrados por repositorio y rama destino. El equipo puede cargar una dirección para que Land le avise cuando entra un cambio. Elige qué reservar. Land admite varios integradores y una sola reserva vigente por intento.
+3. El integrador aplica el cambio localmente. Si Git encuentra un conflicto, o el cambio rompe los controles del equipo, lo devuelve al autor con el motivo. Cuando el autor vuelve con la corrección, el integrador le da el próximo lugar libre sin interrumpir trabajos en curso.
 4. El equipo elige desde la web entre squash por implementación y conservar los commits. El integrador aplica esa preferencia y decide la concurrencia y los lotes. Recomendamos empezar con un integrador y hasta tres implementaciones en paralelo.
 5. Antes del push, el integrador informa el SHA de la base y el del candidato final. Hasta que Land lo acepta, el autor puede cancelar. El integrador publica con sus credenciales y confirma el resultado.
 
@@ -29,7 +29,7 @@ Este documento resume las decisiones de producto. El [plan de implementación](d
 | Pantalla            | Qué permite hacer                                                                              |
 | ------------------- | ---------------------------------------------------------------------------------------------- |
 | Acceso e invitación | Entrar por enlace de correo, aceptar una invitación con el email verificado o crear un equipo. |
-| Equipo              | Ver miembros, invitar, revocar acceso y elegir la política de commits.                         |
+| Equipo              | Ver miembros, invitar, revocar acceso, elegir la política de commits y avisar al integrador.   |
 | Conectar MCP        | Copiar el endpoint común. Al autorizar el cliente, confirmar el equipo al que tendrá acceso.   |
 
 La administración gestiona miembros y preferencias. Cualquier miembro vigente puede encolar, integrar y comunicar el resultado de un push sin un permiso adicional. El equipo decide quién ejecuta el integrador. La [autorización OAuth](docs/specs/auth.md) vincula cada conexión con un equipo. Land debe funcionar con Claude Code, Codex CLI y Antigravity.
@@ -97,6 +97,7 @@ Land coordina las autorizaciones de publicación. El integrador es responsable d
 | Un autor mueve la rama después de encolar                                     | Se conserva el SHA original. Si dejó de estar disponible, se avisa al autor.                        |
 | Un integrador vencido intenta publicar después de una reasignación            | Se rechaza su reserva anterior.                                                                     |
 | Un autor retira el segundo cambio de un lote de tres antes de la autorización | Ninguno pasa a `publishing` con ese candidato. Los otros dos siguen disponibles para el integrador. |
+| Un cambio aplica sin conflictos y rompe los controles                         | Vuelve a su autor con `checks_failed`. Los demás avanzan y su corrección tiene prioridad.           |
 | Git acepta el lote, se pierde la respuesta y entra otro commit                | Se confirma el lote original al verificar el historial, sin repetir el push.                        |
 
 ## Qué queda fuera

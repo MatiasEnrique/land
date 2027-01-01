@@ -38,11 +38,26 @@ Dar el próximo lugar libre a una corrección antes que a un envío ordinario co
 
 ### Del candidato al push
 
-1. El integrador consulta, reserva y obtiene el SHA exacto desde un remoto local permitido. Si la rama se movió, solo sirve la versión encolada. Si falta, informa `missing_commit`. Si Git encuentra un conflicto, informa `merge_conflict`. Los demás pueden avanzar.
+1. El integrador consulta, reserva y obtiene el SHA exacto desde un remoto local permitido. Si la rama se movió, solo sirve la versión encolada. Si falta, informa `missing_commit`. Si Git encuentra un conflicto, informa `merge_conflict`. Si aplica pero rompe los controles del repositorio, informa `checks_failed`. Los demás pueden avanzar.
 2. Preparar el candidato según la política de cada reserva. Las entradas deben compartir equipo, repositorio, destino, política y conexión. Exigir entre 1 y 100 intentos distintos y mantener su orden. `base_sha` identifica la punta observada, `candidate_sha` la nueva. Deben diferir. Land valida metadatos, el integrador verifica la ascendencia.
 3. Guardar localmente ID de publicación, SHA, lote y clave de solicitud antes de `begin_publish`. Land comprueba las condiciones de [atomicidad](database.md). Si una reserva falla, devuelve `claims_not_current` y no toca las demás. Si la composición es inválida, `incompatible_batch`. No modificar una publicación registrada.
 4. Solo la conexión que obtuvo la autorización prepara **un único envío**. Registrar en almacenamiento local durable que lo va a intentar antes de enviarlo. Exigir [fast-forward](https://git-scm.com/docs/git-push) y que el destino siga en la base esperada. Otra publicación puede avanzar la rama. Nunca forzar una reescritura.
 5. Confirmar según la tabla siguiente. Si se perdió una respuesta de Land, reenviar la misma solicitud. Consultar el estado actual antes de actuar sobre un recibo antiguo. Si falta constancia fiable de que aún no se intentó el push, pasar a recuperación.
+
+`checks_failed` cierra el intento y le pide trabajo al autor, así que exige una prueba: ese intento solo, sobre la punta actual del destino, falla por lo que cambia, y el destino sin él pasa. Corresponde `release` si el fallo no se repite, si solo aparece junto a otros intentos o si viene de la máquina, la red o el propio destino. Land guarda el motivo y no el informe: el autor corre los mismos controles para ver el detalle.
+
+### Aviso al integrador
+
+El integrador puede consultar la cola cada tanto. Para que empiece apenas entra un cambio, la administración del equipo puede cargar [una dirección](teams.md). Land le hace un `POST` por cada `submit` que crea un intento, también en una corrección, con este cuerpo:
+
+```json
+{ "event": "queued", "repo": "github.com/equipo/proyecto", "target_ref": "refs/heads/main" }
+```
+
+- El aviso solo despierta. No lleva SHA, IDs ni ramas de origen, y no reserva nada. El integrador empieza su ronda normal y la cola decide qué hay para hacer.
+- Sale cuando el intento ya está en la cola. La respuesta de `submit` no lo espera ni cambia si falla. Land espera 10 segundos, no sigue redirecciones y no reintenta. Puede perderse, y puede repetirse si el cliente reenvía la misma solicitud. Por eso el integrador conserva una consulta periódica, que además encuentra las reservas vencidas y las publicaciones pendientes.
+- No hay aviso cuando un intento vuelve a la cola por `release`, vencimiento o un push rechazado. Un integrador que libera un cambio se despertaría a sí mismo en un ciclo.
+- Después de 30 avisos por minuto, Land omite los siguientes de ese equipo.
 
 ### Recuperación a cargo del equipo
 
@@ -70,3 +85,4 @@ Repetir un resultado definitivo idéntico devuelve el resultado registrado sin m
 - **Q4.** Cancelar B frente a un lote A+B+C, en ambos órdenes. El candidato original autoriza tres o ninguno. Probar un elemento repetido, una reserva inválida en medio de cien y un lote de 101.
 - **Q5.** Simular aceptación, pérdida de respuesta, avance de rama y reinicio con otra conexión. Confirmar por ascendencia y contar un solo push. Probar rechazo definitivo sin avance y timeout sin evidencia.
 - **Q6.** Dos publicaciones parten de la misma base. Una entra y la otra se reconstruye. Una confirmación tardía de la anterior no modifica la nueva. Ejecutar `pnpm test:model` y mantener la [correspondencia con TLA+](../../specs/README.md).
+- **Q7.** Devolver con `checks_failed` un cambio que rompe los controles y avanzar con el resto. Su corrección vuelve primera. Comprobar que cada intento nuevo produce un aviso, que una versión repetida no produce ninguno y que un destino caído o lento no afecta a `submit`. Está en [webhook.test.ts](../../apps/worker/test/webhook.test.ts).

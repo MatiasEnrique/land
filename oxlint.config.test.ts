@@ -45,6 +45,8 @@ it("allows the composition root, access predicates and local D1 tests", () => {
       'import "../auth/access"; import "../auth/actor"; import "../db/client"; import "kysely";',
     "apps/worker/src/queue/claim.test.ts":
       'import "cloudflare:workers"; import "vitest"; import "./claim";',
+    "apps/worker/src/webhook/settings.ts":
+      'import "../auth/access"; import "../db/client"; import "../http"; import "kysely";',
     "apps/web/src/pages/team.astro": '---\nimport "better-auth/client";\n---\n<main />',
     "apps/web/src/layouts/BaseLayout.astro":
       "---\nconst { title } = Astro.props;\n---\n<title>{title}</title>",
@@ -68,6 +70,8 @@ it("keeps each workspace and the Worker modules isolated, even under overlapping
     "apps/worker/src/queue/nested/probe.ts":
       'export const load = () => import("@modelcontextprotocol/server");',
     "apps/worker/src/queue/claim.test.ts": 'import "@land/specs";',
+    "apps/worker/src/webhook/settings.ts": 'import "../queue/claim"; import "../auth/connection";',
+    "apps/worker/src/webhook/call.ts": 'import "../mcp"; import "cloudflare:workers";',
     "apps/web/src/pages/team.astro": '---\nimport "../../../worker/src/db/client";\n---\n<main />',
     "specs/queue.test.ts": 'import "../apps/worker/src/queue/claim";',
   };

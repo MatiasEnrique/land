@@ -24,7 +24,7 @@ const provider = {
 };
 const identity = {
   group: ["**/auth/*", "!**/auth/access", "!**/auth/actor"],
-  message: "The queue only knows the actor and the access checks.",
+  message: "Outside auth, only the actor and the access checks are shared.",
 };
 const http = {
   regex: "(^|/)http([./]|$)",
@@ -115,6 +115,11 @@ export default defineConfig({
           message: "Storage must not depend on the authentication layer.",
         },
       ],
+      tests,
+    ),
+    restrict(
+      "apps/worker/src/webhook/**/*",
+      [...internal, authSdk, provider, identity, queue],
       tests,
     ),
     restrict("apps/worker/src/queue/**/*", [...internal, authSdk, provider, http, identity], tests),

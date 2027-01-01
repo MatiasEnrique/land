@@ -11,6 +11,15 @@ Land confía en los informes de Git de los miembros actuales del equipo. Cualqui
 - **Acceso público.** Responder `401` con desafío para token ausente, revocado o inválido, `403` para origen rechazado o membresía inválida con identidad vigente, `405` para método no admitido, `413` por tamaño, `429` con `Retry-After` al superar el límite y `503` ante indisponibilidad previa al protocolo. Evitar redirecciones de MCP al inicio de sesión web.
 - **Navegador.** Proteger estáticos y respuestas dinámicas con CSP compatible con los scripts de Astro, `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy: no-referrer` y `Strict-Transport-Security` de un año. Usar `Cache-Control: no-store` para respuestas privadas. Tratar nombres externos como texto, nunca como HTML ni instrucciones. Limitar el retorno desde invitaciones y acceso por correo a rutas locales previstas.
 
+## Llamadas salientes
+
+Land solo llama a Resend y a la dirección del [aviso al integrador](queue.md), que elige la administración de cada equipo.
+
+- Aceptar únicamente `https`, por nombre de dominio y en su puerto habitual, de hasta 2048 caracteres. Rechazar direcciones IP, nombres sin dominio, credenciales y el propio Land. Una instalación local también puede llamar a `localhost`. Desde Cloudflare, el Worker no llega a redes privadas.
+- No seguir redirecciones, porque su destino no se comprobó. Descartar la respuesta: la administración solo sabe si aceptó la llamada.
+- La dirección suele incluir un secreto y cualquiera que la conozca puede llamar. Tratarla como una contraseña. Guardarla en D1 con el mismo cuidado que las sesiones, y no mostrarla en la web ni en los registros. Su filtración permite despertar al integrador, no leer ni cambiar la cola.
+- El aviso lleva el repositorio y la rama de destino a un tercero que eligió el equipo. No incluye autores, IDs ni SHA. Land no lo firma. Quien lo recibe debe tratarlo como un aviso y consultar la cola con su propia conexión.
+
 ## Registro OAuth
 
 Para la prueba de [los tres clientes](auth.md), permitir [registro dinámico sin sesión](https://better-auth.com/docs/plugins/oauth-provider/clients) solo de clientes públicos con PKCE S256. Aplicar la misma validación al endpoint directo del proveedor. No confiar en el nombre o icono anunciado por el cliente. El consentimiento muestra el destino del retorno.
@@ -38,6 +47,8 @@ Leer como máximo 64 KiB por solicitud MCP o de registro, incluso sin `Content-L
 | Enlaces de acceso          | 20 cada 15 minutos | Red           |
 | Invitaciones               | 5 cada 15 minutos  | Destinatario  |
 | Invitaciones               | 20 cada 15 minutos | Persona       |
+| Cambios del aviso          | 10 por minuto      | Persona       |
+| Avisos al integrador       | 30 por minuto      | Equipo        |
 
 Una red es una dirección IPv4 o los primeros 64 bits de una IPv6, porque quien tiene una IPv6 puede elegir los demás. Las invitaciones usan otro contador para que invitar a alguien no le impida entrar. El permiso para invitar se comprueba antes de contar.
 
@@ -53,3 +64,4 @@ Un filtro de correo que abre los enlaces puede gastar el de acceso, que sirve un
 - **S2.** Probar retorno ajeno, host engañoso, origen extraño y petición sin `Origin` de un cliente legítimo. Confirmar que la sesión web sola no sirve para MCP.
 - **S3.** Rechazar URLs con credenciales, rutas ambiguas, entradas fuera de esquema y nombres peligrosos. Mostrar nombres de cliente maliciosos como texto.
 - **S4.** Probar los límites exactos y un cuerpo fragmentado excesivo. Buscar valores señuelo de secretos y correos en respuestas de error, logs y tablas de cola. No deben aparecer.
+- **S5.** Rechazar como aviso una IP en cualquier notación, otro protocolo o puerto, credenciales, `localhost` y el propio Land. Una redirección cuenta como rechazo.

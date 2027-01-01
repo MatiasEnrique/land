@@ -16,6 +16,7 @@ const errorStatus = {
   session_changed: 409,
   limit_reached: 409,
   too_large: 413,
+  webhook_failed: 422,
   rate_limited: 429,
   temporarily_unavailable: 503,
 } as const;

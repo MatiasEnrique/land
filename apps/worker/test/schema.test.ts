@@ -49,7 +49,8 @@ async function insertPublication(teamId: string, values: Partial<PublicationTabl
     .run();
 }
 
-it("applies the queue migration over a database that only has identities", async () => {
+/** Leave the database as before the first migration. */
+async function dropTables() {
   // The newest first, because a table cannot be dropped after the ones it references.
   const { results } = await env.DB.prepare(
     `select name from sqlite_schema
@@ -57,7 +58,10 @@ it("applies the queue migration over a database that only has identities", async
      order by rowid desc`,
   ).all<{ name: string }>();
   await env.DB.batch(results.map(({ name }) => env.DB.prepare(`drop table "${name}"`)));
+}
 
+it("applies the queue migration over a database that only has identities", async () => {
+  await dropTables();
   await applyD1Migrations(env.DB, migrations.slice(0, 1));
   const author = await joinTeam(await createTeam());
   await expect(queueAttempt(author)).rejects.toThrow("no such table: attempt");
@@ -66,6 +70,64 @@ it("applies the queue migration over a database that only has identities", async
   const attemptId = await queueAttempt(author);
   expect((await readAttempt(author.teamId, attemptId))?.state).toBe("queued");
   expect((await env.DB.prepare("pragma foreign_key_check").all()).results).toEqual([]);
+});
+
+/** Every attempt and every index of its table. */
+async function readAttempts() {
+  const [rows, indexes] = await env.DB.batch([
+    env.DB.prepare("select * from attempt order by team_id, attempt_id"),
+    env.DB.prepare(
+      `select name, sql from sqlite_schema
+       where type = 'index' and tbl_name = 'attempt' order by name`,
+    ),
+  ]);
+  return { rows: rows?.results, indexes: indexes?.results };
+}
+
+it("keeps the history and the work in progress when it adds a reason", async () => {
+  await dropTables();
+  await applyD1Migrations(env.DB, migrations.slice(0, 2));
+  const author = await joinTeam(await createTeam());
+  const implementation = { implementation_id: crypto.randomUUID() };
+  const conflict = { state: "conflict", reason: "merge_conflict", ended_at: 1 } as const;
+  const first = await queueAttempt(author, { ...implementation, ...conflict });
+  const second = await queueAttempt(author, {
+    ...implementation,
+    ...conflict,
+    retry_of: first,
+    attempt_number: 2,
+  });
+  const current = await queueAttempt(author, {
+    ...implementation,
+    ...claimed,
+    retry_of: second,
+    attempt_number: 3,
+  });
+  await publishAttempts(author, [await queueAttempt(author)], false);
+  await publishAttempts(author, [await queueAttempt(author)], true);
+  await queueAttempt(author, { state: "cancelled", ended_at: 1 });
+  await queueAttempt(await joinTeam(await createTeam()), { attempt_id: first });
+  await expect(queueAttempt(author, { ...conflict, reason: "checks_failed" })).rejects.toThrow(
+    "CHECK constraint failed",
+  );
+
+  const before = await readAttempts();
+  expect(before.rows).toHaveLength(7);
+  await applyD1Migrations(env.DB, migrations);
+  expect(await readAttempts()).toEqual(before);
+
+  expect((await env.DB.prepare("pragma foreign_key_check").all()).results).toEqual([]);
+  const { results: references } = await env.DB.prepare(
+    "select distinct \"table\" as name from pragma_foreign_key_list('attempt') order by name",
+  ).all();
+  expect(references).toEqual([{ name: "attempt" }, { name: "publication" }]);
+  await expect(
+    env.DB.prepare("delete from attempt where attempt_id = ? and team_id = ?")
+      .bind(second, author.teamId)
+      .run(),
+  ).rejects.toThrow("FOREIGN KEY constraint failed");
+  expect(await readAttempt(author.teamId, current)).toMatchObject({ retry_of: second });
+  await queueAttempt(author, { ...conflict, reason: "checks_failed" });
 });
 
 it.each<[string, Partial<AttemptTable>]>([

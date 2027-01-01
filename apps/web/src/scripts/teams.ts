@@ -1,5 +1,5 @@
 import { authClient } from "./auth-client";
-import { askLand, askProvider } from "./outcome";
+import { askLand, askProvider, requestLand } from "./outcome";
 import type { Outcome } from "./outcome";
 
 export type Policy = "squash" | "preserve";
@@ -33,6 +33,11 @@ export interface ReceivedInvitation {
   team_name: string;
   email: string;
   expires_at: string;
+}
+
+export interface Webhook {
+  /** The server never sends the rest of the address. */
+  host: string | null;
 }
 
 export const TEAM_LIMIT = "Llegaste al límite de equipos por persona.";
@@ -127,6 +132,20 @@ export async function savePolicy(teamId: string, policy: Policy): Promise<Outcom
     authClient.organization.update({ organizationId: teamId, data: { policy }, fetchOptions }),
   );
   return reply.ok ? { ok: true, data: reply.data.policy } : reply;
+}
+
+const webhookPath = (teamId: string): string => `/api/teams/${encodeURIComponent(teamId)}/webhook`;
+
+export function readWebhook(teamId: string): Promise<Outcome<Webhook>> {
+  return askLand<Webhook>(webhookPath(teamId));
+}
+
+export function saveWebhook(teamId: string, url: string): Promise<Outcome<Webhook>> {
+  return askLand<Webhook>(webhookPath(teamId), { method: "PUT", body: JSON.stringify({ url }) });
+}
+
+export function removeWebhook(teamId: string): Promise<Outcome<unknown>> {
+  return requestLand(webhookPath(teamId), { method: "DELETE" });
 }
 
 export function readInvitation(): Promise<Outcome<ReceivedInvitation>> {

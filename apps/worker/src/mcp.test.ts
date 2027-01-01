@@ -337,6 +337,36 @@ describe("internal errors", () => {
       await client.close();
     }
   });
+
+  it("returns a queued change even if nobody hears about it", async () => {
+    const actor = await joinTeam(await createTeam());
+    const client = await connect({ actor, onQueued: fail });
+    try {
+      expect(await callTool(client, "submit", submission)).toMatchObject({
+        data: { created: true },
+      });
+    } finally {
+      await client.close();
+    }
+  });
+});
+
+it("tells that a change is queued once, and not for a version that was already there", async () => {
+  const actor = await joinTeam(await createTeam());
+  const onQueued = vi.fn();
+  const client = await connect({ actor, onQueued });
+  try {
+    const again = { ...submission, idempotency_key: crypto.randomUUID() };
+    expect(await callTool(client, "submit", submission)).toMatchObject({ data: { created: true } });
+    expect(await callTool(client, "submit", again)).toMatchObject({ data: { created: false } });
+    expect(await callTool(client, "submit", { ...again, repo: "proyecto" })).toMatchObject({
+      ok: false,
+    });
+    const { repo, target_ref } = submission;
+    expect(onQueued.mock.calls).toEqual([[{ repo, target_ref }]]);
+  } finally {
+    await client.close();
+  }
 });
 
 it("reports only the tool, the public code, the duration and the rows", async () => {

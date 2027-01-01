@@ -15,6 +15,8 @@ IDs y enumeraciones en `TEXT`. Fechas en `INTEGER`, segundos UTC dados por D1. C
 | `publication` | PK `(team_id, publication_id)`. `repo, target_ref, base_sha, candidate_sha, policy, started_by_grant_id, execution_id, items_json, started_at, outcome, finished_at?, finished_by_grant_id?, evidence?`.                                                        |
 | `receipt`     | PK `(team_id, grant_id, operation, idempotency_key)`. `input_hash, result_json, created_at, expires_at`. Solo resultados de escritura con campos permitidos.                                                                                                    |
 
+`webhook` guarda a lo sumo una fila por equipo, con la dirección del [aviso al integrador](queue.md). Se borra con el equipo.
+
 Además de esas tablas, `attempt` guarda el `execution_id` de la última escritura que la tocó, como `publication`. Es la evidencia con la que el resto del lote reconoce lo que hizo esa misma ejecución. La migración de identidad agrega tres tablas propias de Land: `connection` ([conexiones](auth.md)), `authorization_request` (autorizaciones en espera del correo) y `rate_limit` ([límites](security.md)). También agrega dos triggers sobre los tokens de renovación del proveedor, que [terminan la conexión](auth.md) cuando el proveedor los revoca o los borra.
 
 `author_id` es el ID de usuario. Las referencias históricas a un autor o una conexión no deben desaparecer al revocar la membresía. Mantener una asociación de autorización a la membresía original si la versión fijada del proveedor no incluye esa información. Probar esa integración en la primera entrega.
@@ -47,6 +49,10 @@ El reloj, la validación de membresía y las condiciones de estado pertenecen a 
 - Al insertar el recibo, comprobar que el conjunto vinculado coincide exactamente con el candidato. Distinguir rechazo legítimo de resultado inconsistente. Un `CHECK` que rechace el valor interno de inconsistencia aborta el lote completo. Hacer la comprobación equivalente en `finish_publish`, bloqueando cambios sobre publicaciones ya cerradas.
 - En `claim` y las demás escrituras simples usar cambios condicionados por estado, equipo y titular. Una actualización con cero filas no puede producir un recibo de éxito. Respetar el [contrato de errores](mcp.md).
 
+## Cambiar una restricción
+
+SQLite no permite modificar un `CHECK`. La migración `0003` copia `attempt` a una tabla con la restricción nueva, borra la anterior, renombra la copia y vuelve a crear los índices. La copia se referencia a sí misma con su nombre temporal, para que borrar la original no deje referencias rotas dentro de la transacción. Una migración así amplía los valores admitidos, de modo que el Worker anterior sigue funcionando sobre la tabla nueva.
+
 ## Retención inicial
 
 Garantizar reenvío durante 24 horas desde el primer resultado, sin ampliar al repetir. Pasada la ventana, consultar el estado antes de decidir una intención nueva. Conservar linajes terminales 90 días desde el último cierre. La deduplicación de integrados alcanza el historial retenido. Nunca purgar una cadena con intentos activos o una publicación pendiente. Al limpiar, respetar referencias entre lotes, sucesores y recibos. Eliminar por lotes acotados fuera del camino crítico, mediante una tarea de mantenimiento del operador. No usar la limpieza para implementar vencimientos de reservas.
@@ -55,7 +61,7 @@ La limpieza corre una vez por día con un [Cron Trigger](https://developers.clou
 
 ## Aceptación
 
-- **D1.** Aplicar migraciones en base vacía y desde el esquema anterior. Comprobar estados imposibles, FK cruzada, sucesores competidores y unicidad de SHA por destino. Probar con datos de dos equipos.
+- **D1.** Aplicar migraciones en base vacía y desde el esquema anterior, con correcciones encadenadas y publicaciones en curso. Ninguna fila ni índice cambia. Comprobar estados imposibles, FK cruzada, sucesores competidores y unicidad de SHA por destino. Probar con datos de dos equipos.
 - **D2.** Repetir una reserva después de su vencimiento y reasignación. Devolver el valor histórico sin alterar al titular actual. Probar colisión concurrente de clave, entrada distinta y baja antes de recuperar el recibo.
 - **D3.** Probar un lote de 100 y forzar una fila faltante. Comprobar en tablas que no quedó publicación, intento parcialmente cambiado ni recibo exitoso. Repetir con una confirmación y con un ID de publicación ya ocupado.
 - **D4.** Verificar límites exactos de retención, estado efectivo al vencer y limpieza con una publicación todavía pendiente. La prueba usa D1 local y migraciones reales.
