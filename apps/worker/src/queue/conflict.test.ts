@@ -14,14 +14,17 @@ import type { Claimed } from "../../test/queue-fixture";
 import {
   connect,
   createTeam,
+  joinAsAdmin,
   joinTeam,
   removeMember,
   revokeConnection,
+  setRole,
 } from "../../test/team-fixture";
 import type { Actor } from "../auth/actor";
 import type { ConflictReason } from "../db/schema";
 import { claim } from "./claim";
 import { conflict } from "./conflict";
+import { release } from "./release";
 import { failure } from "./result";
 
 const close = (
@@ -74,6 +77,17 @@ it("is final: nobody can claim it and its version is free for a single successor
   await expect(queueAttempt(holder, { ...successor, source_sha: newSha() })).rejects.toThrow(
     "UNIQUE constraint failed",
   );
+});
+
+it("leaves a review to who administers the team. Who no longer does can release it", async () => {
+  const holder = await joinAsAdmin(await createTeam());
+  const pair = await holdClaim(holder, { queue: "review" });
+  const row = await readAttempt(holder.teamId, pair.attempt_id);
+  await setRole(holder, "member");
+  expect(await close(holder, pair, { reason: "changes_requested" })).toEqual(failure("forbidden"));
+  expect(await readAttempt(holder.teamId, pair.attempt_id)).toEqual(row);
+  const released = await release(env.DB, holder, { idempotency_key: crypto.randomUUID(), ...pair });
+  expect(released.ok).toBe(true);
 });
 
 it("accepts the last second of a claim and rejects the exact second of its expiry", async () => {

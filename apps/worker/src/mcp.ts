@@ -396,7 +396,7 @@ Pages show the current state, so begin each round without a cursor. Do the same 
         title: "Check an implementation",
         description: `Get every attempt of one implementation, newest first. Use it to follow a change after submit, and to see the current state before you act on an error or a repeated result.
 
-In conflict, reason says what to correct. merge_conflict: update your branch on top of the target. missing_commit: push the commit again. checks_failed: run the checks of the repository on top of the target and fix what fails. changes_requested: read the review in the comments of source_sha, on the site that hosts the repository, and fix it. Then call submit with retry_of set to that attempt_id. queue=review means that it still waits for its approval. integrated means the change is in the target.`,
+In conflict, reason says what to correct. merge_conflict: update your branch on top of the target. missing_commit: push the commit again. checks_failed: run the checks of the repository on top of the target and fix what fails. changes_requested: read the review in the comments of source_sha, on the site that hosts the repository, and fix it. Then call submit with retry_of set to that attempt_id. While it is queued or claimed, queue=review means that it still waits for its approval. integrated means the change is in the target.`,
         inputSchema: statusInput,
         outputSchema: statusOutput,
         annotations: readOnly,
@@ -500,13 +500,13 @@ Report checks_failed only after you build this attempt alone on the current tip 
       "begin_publish",
       {
         title: "Authorize a push",
-        description: `Ask for permission to push one candidate. Call it when the candidate is ready, before the push. Every item needs a current claim of this connection, and all share repo, target_ref and policy. Land authorizes the whole batch or nothing. From then on its attempts cannot be cancelled.
+        description: `Ask for permission to push one candidate. Call it when the candidate is ready, before the push. Every item needs a current claim of this connection in the merge queue, and all share repo, target_ref and policy. Land authorizes the whole batch or nothing. From then on its attempts cannot be cancelled.
 
 Before calling, save publication_id, both SHAs, items and idempotency_key in durable local storage.
 
 If ok is true, only one push may follow. Record locally that you are about to push, then push once: fast-forward, never forced, only while the target is still at base_sha. A repeated call or result never allows a second push. If you cannot prove that you did not push yet, look for the candidate in the remote instead of pushing. Then call finish_publish.
 
-On any error, do not push. claims_not_current: a claim expired or an attempt was cancelled. Rebuild the candidate without it. incompatible_batch: check items, policy and SHAs. publication_id_reused: check the publication you already registered with that ID.`,
+On any error, do not push. claims_not_current: a claim expired, or an attempt was cancelled or still needs its approval. Rebuild the candidate without it. incompatible_batch: check items, policy and SHAs. publication_id_reused: check the publication you already registered with that ID.`,
         inputSchema: beginPublishInput,
         outputSchema: beginPublishOutput,
         annotations: reversible,

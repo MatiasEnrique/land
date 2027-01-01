@@ -46,15 +46,13 @@ export async function skipReview(
   administrator: Administrator,
   memberId: string,
 ) {
-  if (!(await isAdministrator(database, administrator))) {
-    return errorResponse("forbidden");
-  }
   const { userId, teamId } = administrator;
-  await createDb(database)
+  const { numDeletedRows } = await createDb(database)
     .deleteFrom("reviewed_member")
     .where("team_id", "=", teamId)
     .where("user_id", "=", memberId)
     .where(administersTeam(userId, teamId))
-    .execute();
-  return new Response(null, { status: 204 });
+    .executeTakeFirstOrThrow();
+  const allowed = numDeletedRows > 0n || (await isAdministrator(database, administrator));
+  return allowed ? new Response(null, { status: 204 }) : errorResponse("forbidden");
 }

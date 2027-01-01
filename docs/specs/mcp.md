@@ -31,7 +31,7 @@ En `Attempt`, devolver `reason` solo para un conflicto, `expires_at` para una re
 
 ## Herramientas
 
-Cada fila indica el contenido de `arguments` y de `data`. Toda conexión vigente de un miembro habilita las once herramientas. «Integrador» y «Revisor» describen al cliente que las usa. El rol administrativo de la web solo interviene en la cola de revisión: `approve`, y `claim` sobre un intento en `review`, devuelven `forbidden` a quien no administra el equipo. El autor conserva el control de sus envíos y las operaciones sobre reservas requieren la conexión titular. Ver [identidad](auth.md).
+Cada fila indica el contenido de `arguments` y de `data`. Toda conexión vigente de un miembro habilita las once herramientas. «Integrador» y «Revisor» describen al cliente que las usa. El rol administrativo de la web solo interviene en la cola de revisión: `approve`, y también `claim`, `renew` y `conflict` sobre un intento en `review`, devuelven `forbidden` a quien no administra el equipo. El autor conserva el control de sus envíos y las operaciones sobre reservas requieren la conexión titular. Ver [identidad](auth.md).
 
 | Nombre           | Uso                  | Entrada                                                                       | Éxito                                                             | Errores específicos                                                 |
 | ---------------- | -------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------- |

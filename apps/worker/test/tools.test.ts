@@ -402,15 +402,24 @@ it("integrates a reviewed change only after its approval, and its correction aft
     failure("claims_not_current"),
   );
   await reviewer.field("approve", { ...newKey(), ...held }, "state");
+  expect(await waiting(integrator)).toMatchObject([{ attempt_id: second, queue: "merge" }]);
+
+  // The approval was for that commit. If it does not merge, its correction needs another one.
+  const unmergeable = { ...(await claim(integrator, second)), reason: "merge_conflict" };
+  await integrator.field("conflict", { ...newKey(), ...unmergeable }, "state");
+  const rebased = { ...version, source_sha: newSha(), retry_of: second };
+  const third = await author.field("submit", { ...newKey(), ...rebased }, "attempt_id");
+  expect(await waiting(integrator)).toEqual([]);
+  await reviewer.field("approve", { ...newKey(), ...(await claim(reviewer, third)) }, "state");
 
   // From here it is an ordinary change. A rejected push does not undo the approval.
-  expect(await waiting(integrator)).toMatchObject([{ attempt_id: second, queue: "merge" }]);
+  expect(await waiting(integrator)).toMatchObject([{ attempt_id: third, queue: "merge" }]);
   for (const outcome of ["rejected", "accepted"]) {
-    const batch = { ...candidate(), items: [await claim(integrator, second)] };
+    const batch = { ...candidate(), items: [await claim(integrator, third)] };
     await integrator.field("begin_publish", batch, "outcome");
     const evidence = outcome === "accepted" ? "push_accepted" : "push_rejected";
     const report = { publication_id: batch.publication_id, outcome, evidence };
     await integrator.field("finish_publish", { ...newKey(), ...report }, "outcome");
   }
-  expect(await waiting(author, { state: "integrated" })).toMatchObject([{ attempt_id: second }]);
+  expect(await waiting(author, { state: "integrated" })).toMatchObject([{ attempt_id: third }]);
 });

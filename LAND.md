@@ -50,7 +50,7 @@ Dos solicitudes con claves distintas para el mismo equipo, repositorio, destino 
 
 ### Contrato MCP
 
-La columna de uso identifica la función del cliente. Todos los miembros tienen las once herramientas. `approve`, y `claim` en la cola de revisión, exigen administrar el equipo. El [contrato MCP](docs/specs/mcp.md) define los argumentos, resultados y errores.
+La columna de uso identifica la función del cliente. Todos los miembros tienen las once herramientas. Revisar exige administrar el equipo. El [contrato MCP](docs/specs/mcp.md) define los argumentos, resultados y errores.
 
 | Operación          | Uso                  | Resultado                                                                                                             |
 | ------------------ | -------------------- | --------------------------------------------------------------------------------------------------------------------- |

@@ -1,5 +1,6 @@
 import { sql } from "kysely";
 import type { SqlBool } from "kysely";
+import { administersTeam } from "../auth/access";
 import type { Actor } from "../auth/actor";
 import type { AttemptState } from "../db/schema";
 
@@ -21,6 +22,14 @@ export const isAvailable = sql<SqlBool>`(attempt.state = 'queued' or ${expired})
 
 /** The state clients see. An expired claim is `queued` even if the row was not updated. */
 export const effectiveState = sql<AttemptState>`iif(${expired}, 'queued', attempt.state)`;
+
+/**
+ * Any member can integrate. Only the administration of the team reviews, so nobody takes their
+ * own change out of review. Someone who stops administering it can only release their claims.
+ */
+export function canWorkOn({ userId, teamId }: Actor) {
+  return sql<SqlBool>`(attempt.queue = 'merge' or ${administersTeam(userId, teamId)})`;
+}
 
 /** The connection holds this exact claim and it is still valid. */
 export function holdsClaim({ grantId }: Actor, claimId: string) {

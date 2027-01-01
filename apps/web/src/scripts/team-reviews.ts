@@ -15,20 +15,39 @@ export function openReviews(
 ): (members: Array<Member>) => void {
   const section = element("[data-reviews]", root);
   const message = element("[data-message]", section);
-  let shown: Array<Member> = [];
+  const list = element("[data-reviewed-members]", section);
+  /** By user. They stay when the members are read again, so a change on its way is not lost. */
+  const options = new Map<string, HTMLElement>();
   /** Null until the server answers. Nobody can change what the page does not know yet. */
   let reviewed: Set<string> | null = null;
 
-  function render(): void {
-    element("[data-reviewed-members]", section).replaceChildren(...shown.map(renderMember));
+  function show(members: Array<Member>): void {
+    const present = new Set(members.map((member) => member.userId));
+    for (const [userId, option] of options) {
+      if (!present.has(userId)) {
+        option.remove();
+        options.delete(userId);
+      }
+    }
+    for (const member of members) {
+      if (!options.has(member.userId)) {
+        const option = renderMember(member);
+        options.set(member.userId, option);
+        list.append(option);
+      }
+    }
+  }
+
+  function showChoice(input: HTMLInputElement, userId: string): void {
+    input.checked = reviewed?.has(userId) ?? false;
+    input.disabled = reviewed === null;
   }
 
   function renderMember(member: Member): HTMLElement {
     const option = fromTemplate("reviewed-member");
     const input = element<HTMLInputElement>("input", option);
     element("[data-email]", option).textContent = member.email;
-    input.checked = reviewed?.has(member.userId) ?? false;
-    input.disabled = reviewed === null;
+    showChoice(input, member.userId);
     input.addEventListener("change", () => void save(member, input));
     return option;
   }
@@ -50,25 +69,20 @@ export function openReviews(
       const result = wanted ? "pasan por revisión" : "van directo a la integración";
       announce(message, `Los próximos cambios de ${member.email} ${result}.`, "success");
     });
-    // The list was drawn again while the answer was on its way.
-    if (!input.isConnected) {
-      render();
-    }
   }
 
   async function load(): Promise<void> {
     const reply = await readReviewedMembers(teamId);
     if (reply.ok) {
       reviewed = new Set(reply.data);
-      render();
+      for (const [userId, option] of options) {
+        showChoice(element("input", option), userId);
+      }
     } else {
       onFailure(reply.failure, message);
     }
   }
 
   void load();
-  return (members) => {
-    shown = members;
-    render();
-  };
+  return show;
 }

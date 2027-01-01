@@ -16,6 +16,7 @@ import {
   joinTeam,
   removeMember,
   revokeConnection,
+  setRole,
 } from "../../test/team-fixture";
 import type { Actor } from "../auth/actor";
 import { MERGE_CLAIM_SECONDS, REVIEW_CLAIM_SECONDS } from "./claim-conditions";
@@ -56,6 +57,16 @@ it.each([
     expect((await readAttempt(holder.teamId, pair.attempt_id))?.expires_at).toBe(expiresAt);
   },
 );
+
+it("denies a review to someone who no longer administers the team", async () => {
+  const holder = await joinAsAdmin(await createTeam());
+  const [review, merge] = [await holdClaim(holder, { queue: "review" }), await holdClaim(holder)];
+  const row = await readAttempt(holder.teamId, review.attempt_id);
+  await setRole(holder, "member");
+  expect(await extend(holder, review)).toEqual(failure("forbidden"));
+  expect(await readAttempt(holder.teamId, review.attempt_id)).toEqual(row);
+  expect((await extend(holder, merge)).ok).toBe(true);
+});
 
 it("accepts the last second of a claim and rejects the exact second of its expiry", async () => {
   const holder = await joinTeam(await createTeam());

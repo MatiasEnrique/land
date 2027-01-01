@@ -3,7 +3,7 @@ import { hasAccess } from "../auth/access";
 import type { Actor } from "../auth/actor";
 import { createDb } from "../db/client";
 import type { ConflictReason } from "../db/schema";
-import { holdsClaim } from "./claim-conditions";
+import { canWorkOn, holdsClaim } from "./claim-conditions";
 import { failureSql, successSql, write } from "./result";
 
 export interface ConflictInput {
@@ -40,18 +40,19 @@ export async function conflict(database: D1Database, actor: Actor, input: Confli
         where team_id = ${teamId}
           and attempt_id = ${input.attempt_id}
           and ${holdsClaim(actor, input.claim_id)}
+          and ${canWorkOn(actor)}
           and ${hasAccess(actor)}`.compile(db),
     ],
     result: sql`coalesce(
       (
-        select iif(
-          attempt.execution_id = ${executionId},
-          ${successSql(sql`json_object(
+        select case
+          when attempt.execution_id = ${executionId} then ${successSql(sql`json_object(
             'attempt_id', attempt.attempt_id,
             'state', attempt.state
-          )`)},
-          ${failureSql("claim_lost")}
-        )
+          )`)}
+          when not ${canWorkOn(actor)} then ${failureSql("forbidden")}
+          else ${failureSql("claim_lost")}
+        end
         from attempt
         where attempt.team_id = ${teamId} and attempt.attempt_id = ${input.attempt_id}
       ),

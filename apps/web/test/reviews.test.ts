@@ -74,3 +74,29 @@ test("a failure leaves the choice as it was", async ({ arrive }) => {
   await choice(page, owner).click();
   await expect(heading(page, "Tu sesión venció")).toBeFocused();
 });
+
+test("reading the members again keeps a choice on its way", async ({ arrive }) => {
+  const owner = await arrive("ana");
+  const member = await arrive("bruno");
+  const { page } = owner;
+  await signIn(owner);
+  await signIn(member);
+  const teamId = await createTeam(owner, "Plataforma");
+  await page.goto("/team");
+  await expect(choice(page, owner)).toBeEnabled();
+
+  const saving = await holdNext(page, setting);
+  await choice(page, owner).click();
+  await saving.arrived;
+  await join(owner, member, teamId);
+  await page.getByLabel("Correo").fill("carla@land.test");
+  await page.getByRole("button", { name: "Invitar" }).click();
+  await expect(choice(page, member)).toBeEnabled();
+  await expect(choice(page, owner)).toBeDisabled();
+
+  await choice(page, member).focus();
+  await saving.release();
+  await expect(choice(page, owner)).toBeEnabled();
+  await expect(choice(page, owner)).toBeChecked();
+  await expect(choice(page, member)).toBeFocused();
+});

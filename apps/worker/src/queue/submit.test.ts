@@ -108,7 +108,8 @@ it("sends the changes of a reviewed member to the review queue, in their team on
   const teammate = await joinTeam(author.teamId);
   const before = await sent(author);
   await reviewChangesOf(author);
-  await reviewChangesOf({ ...author, teamId: await createTeam() });
+  // Another team reviews the changes of this teammate.
+  await reviewChangesOf({ ...teammate, teamId: await createTeam() });
   const sha = newSha();
   const data = await sent(author, { source_sha: sha });
   expect(data).toMatchObject({ queue: "review", state: "queued", created: true });

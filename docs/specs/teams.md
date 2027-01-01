@@ -21,7 +21,7 @@ Usar los métodos de organización del cliente de Better Auth detrás de la web.
 | Elegir revisiones  | `team_id, user_id`                     | Administración. Marcar [de quién se revisan los cambios](#revisión).                                                                                |
 | Cambiar un aviso   | `team_id, queue, url`                  | Administración. Una [dirección por cola](#avisos). Mostrar solo su sitio.                                                                           |
 
-La administración del equipo es independiente del uso del MCP, salvo para revisar. Un miembro ordinario puede ejecutar las demás herramientas respetando la identidad del autor y la reserva correspondiente. Solo la administración reserva en la cola de revisión y aprueba. El equipo despliega y reinicia sus propios integradores. Ninguna pantalla designa a un integrador ni solicita acceso a GitHub.
+La administración del equipo es independiente del uso del MCP, salvo para revisar. Un miembro ordinario puede ejecutar las demás herramientas respetando la identidad del autor y la reserva correspondiente. Solo la administración [revisa](queue.md). El equipo despliega y reinicia sus propios integradores. Ninguna pantalla designa a un integrador ni solicita acceso a GitHub.
 
 ## Preferencias y bajas
 

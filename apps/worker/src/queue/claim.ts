@@ -1,9 +1,9 @@
 import { sql } from "kysely";
-import { administersTeam, hasAccess } from "../auth/access";
+import { hasAccess } from "../auth/access";
 import type { Actor } from "../auth/actor";
 import { createDb } from "../db/client";
 import type { Policy } from "../db/schema";
-import { isAvailable, newExpiry } from "./claim-conditions";
+import { canWorkOn, isAvailable, newExpiry } from "./claim-conditions";
 import { failureSql, successSql, timeSql, write } from "./result";
 
 export interface ClaimInput {
@@ -18,15 +18,11 @@ export interface Lease {
   policy: Policy;
 }
 
-/**
- * Reserve an attempt that is queued or whose previous claim expired. Any member can integrate.
- * Only the administration of the team reviews, so nobody takes their own change out of review.
- */
+/** Reserve an attempt that is queued or whose previous claim expired. */
 export async function claim(database: D1Database, actor: Actor, input: ClaimInput) {
   const db = createDb(database);
-  const { teamId, userId, grantId } = actor;
+  const { teamId, grantId } = actor;
   const claimId = crypto.randomUUID();
-  const canWorkOn = sql`(attempt.queue = 'merge' or ${administersTeam(userId, teamId)})`;
   return write<Lease>(database, actor, "claim", input, (executionId) => ({
     mutations: [
       sql`
@@ -40,7 +36,7 @@ export async function claim(database: D1Database, actor: Actor, input: ClaimInpu
         where team_id = ${teamId}
           and attempt_id = ${input.attempt_id}
           and ${isAvailable}
-          and ${canWorkOn}
+          and ${canWorkOn(actor)}
           and ${hasAccess(actor)}`.compile(db),
     ],
     result: sql`coalesce(
@@ -52,7 +48,7 @@ export async function claim(database: D1Database, actor: Actor, input: ClaimInpu
             'expires_at', ${timeSql(sql`attempt.expires_at`)},
             'policy', attempt.policy
           )`)}
-          when not ${canWorkOn} then ${failureSql("forbidden")}
+          when not ${canWorkOn(actor)} then ${failureSql("forbidden")}
           else ${failureSql("unavailable")}
         end
         from attempt
